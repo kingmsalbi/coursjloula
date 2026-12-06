@@ -80,9 +80,16 @@ class WebAppInterface(
     }
 
     @JavascriptInterface
-    fun onLoginSuccess(username: String, @Suppress("UNUSED_PARAMETER") token: String, role: String) {
+    fun onLoginSuccess(username: String, token: String, role: String) {
         activity.runOnUiThread {
-            activity.onUserLoggedIn(username, role)
+            activity.onUserLoggedIn(username, token, role)
+        }
+    }
+
+    @JavascriptInterface
+    fun syncSessionToken(username: String, token: String, role: String) {
+        activity.runOnUiThread {
+            activity.onSessionTokenSynced(username, token, role)
         }
     }
 

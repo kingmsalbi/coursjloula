@@ -112,6 +112,7 @@ class MainActivity : AppCompatActivity() {
 
         NotificationHelper.createNotificationChannel(this)
         requestNotificationPermissionIfNeeded()
+        NotificationWorker.schedulePeriodicCheck(this)
 
         biometricManager = BiometricAuthManager(this)
 
@@ -473,8 +474,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun onUserLoggedIn(username: String, @Suppress("UNUSED_PARAMETER") role: String) {
+    fun onUserLoggedIn(username: String, token: String, @Suppress("UNUSED_PARAMETER") role: String) {
         binding.fabBiometric.visibility = View.GONE
+        if (token.isNotBlank()) {
+            NotificationWorker.saveSessionToken(this, token)
+        }
         NotificationHelper.showNotification(
             context = this,
             title = "Connexion réussie",
@@ -483,7 +487,14 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    fun onSessionTokenSynced(@Suppress("UNUSED_PARAMETER") username: String, token: String, @Suppress("UNUSED_PARAMETER") role: String) {
+        if (token.isNotBlank()) {
+            NotificationWorker.saveSessionToken(this, token)
+        }
+    }
+
     fun onUserLoggedOut() {
+        NotificationWorker.clearSessionToken(this)
         updateBiometricUi()
     }
 

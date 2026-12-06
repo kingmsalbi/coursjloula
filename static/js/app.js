@@ -315,8 +315,15 @@ class App {
             const data = await res.json();
             if (data.authenticated && data.user) {
                 this.currentUser = data.user;
+                const activeToken = data.session_token || localStorage.getItem('auth_token') || '';
                 if (data.session_token) {
                     localStorage.setItem('auth_token', data.session_token);
+                }
+                // Synchronise silencieusement le jeton avec l'APK Android pour les notifications en arrière-plan
+                if (window.AndroidBridge && typeof window.AndroidBridge.syncSessionToken === 'function' && activeToken) {
+                    try {
+                        window.AndroidBridge.syncSessionToken(data.user.username || '', activeToken, data.user.role || '');
+                    } catch (e) {}
                 }
                 this.updateUserBadge();
                 this.checkUnreadMessages();
@@ -1440,33 +1447,68 @@ class App {
     async checkUnreadMessages() {
         if (!this.currentUser) return;
         try {
-            const res = await this.fetchWithAuth('/api/messages/unread-count');
+            const res = await this.fetchWithAuth('/api/notifications/check');
             if (!res.ok) return;
             const data = await res.json();
+            const count = data.unread_messages_count || 0;
             const badge = document.getElementById('unreadMessagesBadge');
             if (badge) {
-                const count = data.unread_count || 0;
                 if (count > 0) {
                     badge.textContent = count > 99 ? '99+' : count;
                     badge.classList.remove('hidden');
-
-                    // Notification native Android lors de nouveaux messages
-                    if (this.lastReportedUnreadCount !== undefined && count > this.lastReportedUnreadCount) {
-                        if (window.AndroidBridge && typeof window.AndroidBridge.showNotification === 'function') {
-                            window.AndroidBridge.showNotification(
-                                "Nouveau message 💬",
-                                `Vous avez ${count} message${count > 1 ? 's' : ''} non lu${count > 1 ? 's' : ''} sur l'Espace Msalbi.`,
-                                1001
-                            );
-                        }
-                    }
                 } else {
                     badge.classList.add('hidden');
                 }
-                this.lastReportedUnreadCount = count;
             }
+
+            const uid = this.currentUser.id || '0';
+            const msgKey = `last_notified_msg_id_${uid}`;
+            const courseKey = `last_notified_course_id_${uid}`;
+
+            // 1. Notification native Android pour un nouveau message (direct ou diffusion de classe)
+            const latestMsg = data.latest_message;
+            if (latestMsg && latestMsg.id) {
+                const prevMsgId = parseInt(localStorage.getItem(msgKey) || '0', 10);
+                if (latestMsg.id > prevMsgId) {
+                    localStorage.setItem(msgKey, String(latestMsg.id));
+                    if (window.AndroidBridge && typeof window.AndroidBridge.showNotification === 'function') {
+                        const title = latestMsg.message_type === 'class_broadcast'
+                            ? `📢 Message (${latestMsg.target_class || 'Classe'})`
+                            : `💬 Message de ${latestMsg.sender_name || 'Enseignant'}`;
+                        window.AndroidBridge.showNotification(
+                            title,
+                            latestMsg.preview || 'Vous avez reçu un nouveau message.',
+                            2001
+                        );
+                    }
+                }
+            }
+
+            // 2. Notification native Android pour un nouveau cours publié pour la classe de l'élève
+            const latestCourse = data.latest_course;
+            if (latestCourse && latestCourse.id) {
+                const storedCourseId = localStorage.getItem(courseKey);
+                if (storedCourseId === null) {
+                    // Initialisation silencieuse au premier chargement pour éviter de notifier les anciens cours
+                    localStorage.setItem(courseKey, String(latestCourse.id));
+                } else if (latestCourse.id > parseInt(storedCourseId, 10)) {
+                    localStorage.setItem(courseKey, String(latestCourse.id));
+                    if (window.AndroidBridge && typeof window.AndroidBridge.showNotification === 'function') {
+                        const clsLabel = latestCourse.classe || data.user_classe || '';
+                        const title = clsLabel ? `📚 Nouveau cours (${clsLabel})` : '📚 Nouveau cours publié';
+                        const body = `${latestCourse.subject || 'Cours'} : ${latestCourse.title || 'Nouveau document'}`;
+                        window.AndroidBridge.showNotification(title, body, 2002);
+                    }
+                    // Rafraîchit automatiquement la liste des cours si l'élève est dessus
+                    if (this.currentView === 'student-courses') {
+                        this.loadCourses();
+                    }
+                }
+            }
+
+            this.lastReportedUnreadCount = count;
         } catch (e) {
-            console.warn('Erreur vérification messages non lus:', e);
+            console.warn('Erreur vérification notifications:', e);
         }
     }
 

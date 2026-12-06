@@ -2340,6 +2340,133 @@ def get_unread_messages_count():
     })
 
 
+@app.route('/api/notifications/check', methods=['GET'])
+@login_required
+def check_notifications():
+    """
+    Endpoint unifié pour l'APK Android (WorkManager en arrière-plan) et le frontend :
+    Renvoie le dernier message non lu et le dernier cours publié pour la classe de l'utilisateur.
+    """
+    user_id, role = get_auth_user()
+    conn = get_db()
+    cursor = conn.cursor()
+
+    me = cursor.execute("SELECT id, role, classe, is_admin FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not me:
+        conn.close()
+        return jsonify({
+            'unread_messages_count': 0,
+            'latest_message': None,
+            'latest_course': None,
+            'user_classe': ''
+        })
+
+    student_class = (me['classe'] or '').strip()
+
+    # 1. Messages directs non lus
+    direct_unread = cursor.execute(
+        "SELECT COUNT(*) AS c FROM messages WHERE receiver_id = ? AND is_read = 0",
+        (user_id,)
+    ).fetchone()['c']
+
+    latest_direct = cursor.execute('''
+        SELECT m.id, m.content, m.file_name, m.target_class, m.message_type, m.created_at, u.full_name AS sender_name
+        FROM messages m
+        JOIN users u ON m.sender_id = u.id
+        WHERE m.receiver_id = ? AND m.is_read = 0
+        ORDER BY m.id DESC LIMIT 1
+    ''', (user_id,)).fetchone()
+
+    # 2. Diffusions de classe non lues pour l'élève
+    broadcast_unread = 0
+    latest_broadcast = None
+    if me['role'] == 'student' and student_class:
+        teachers = cursor.execute("""
+            SELECT id FROM users
+            WHERE role = 'teacher' AND (
+                is_admin = 1 OR id IN (
+                    SELECT teacher_id FROM teacher_classes
+                    WHERE LOWER(TRIM(class_name)) = LOWER(TRIM(?)) OR LOWER(class_name) LIKE '%toute%'
+                )
+            )
+        """, (student_class,)).fetchall()
+        teacher_ids = [t['id'] for t in teachers]
+
+        if teacher_ids:
+            placeholders = ','.join(['?'] * len(teacher_ids))
+            broadcast_unread = cursor.execute(f'''
+                SELECT COUNT(*) AS c
+                FROM messages
+                WHERE message_type = 'class_broadcast'
+                  AND (LOWER(TRIM(target_class)) = LOWER(TRIM(?)) OR LOWER(TRIM(target_class)) = 'toutes les classes')
+                  AND sender_id IN ({placeholders})
+                  AND id NOT IN (SELECT message_id FROM message_reads WHERE user_id = ?)
+            ''', [student_class] + teacher_ids + [user_id]).fetchone()['c']
+
+            latest_broadcast = cursor.execute(f'''
+                SELECT m.id, m.content, m.file_name, m.target_class, m.message_type, m.created_at, u.full_name AS sender_name
+                FROM messages m
+                JOIN users u ON m.sender_id = u.id
+                WHERE m.message_type = 'class_broadcast'
+                  AND (LOWER(TRIM(m.target_class)) = LOWER(TRIM(?)) OR LOWER(TRIM(m.target_class)) = 'toutes les classes')
+                  AND m.sender_id IN ({placeholders})
+                  AND m.id NOT IN (SELECT message_id FROM message_reads WHERE user_id = ?)
+                ORDER BY m.id DESC LIMIT 1
+            ''', [student_class] + teacher_ids + [user_id]).fetchone()
+
+    # Choisir le message non lu le plus récent entre direct et broadcast
+    chosen_msg = None
+    if latest_direct and latest_broadcast:
+        chosen_msg = latest_direct if latest_direct['id'] >= latest_broadcast['id'] else latest_broadcast
+    else:
+        chosen_msg = latest_direct or latest_broadcast
+
+    latest_message_payload = None
+    if chosen_msg:
+        preview = (chosen_msg['content'] or '').strip()
+        if not preview and chosen_msg['file_name']:
+            preview = f"📎 Pièce jointe : {chosen_msg['file_name']}"
+        elif len(preview) > 120:
+            preview = preview[:117] + '...'
+        latest_message_payload = {
+            'id': chosen_msg['id'],
+            'sender_name': chosen_msg['sender_name'],
+            'preview': preview or 'Nouveau message',
+            'target_class': chosen_msg['target_class'],
+            'message_type': chosen_msg['message_type'],
+            'created_at': chosen_msg['created_at']
+        }
+
+    # 3. Dernier cours publié pour la classe spécifique de l'élève (ou Toutes les classes)
+    latest_course_row = None
+    if me['role'] == 'student':
+        if student_class:
+            latest_course_row = cursor.execute('''
+                SELECT id, title, subject, classe, created_at
+                FROM courses
+                WHERE LOWER(TRIM(classe)) = LOWER(TRIM(?))
+                   OR LOWER(TRIM(classe)) = 'toutes les classes'
+                ORDER BY id DESC LIMIT 1
+            ''', (student_class,)).fetchone()
+        else:
+            latest_course_row = cursor.execute('''
+                SELECT id, title, subject, classe, created_at
+                FROM courses
+                WHERE LOWER(TRIM(classe)) = 'toutes les classes'
+                ORDER BY id DESC LIMIT 1
+            ''').fetchone()
+
+    latest_course_payload = dict(latest_course_row) if latest_course_row else None
+
+    conn.close()
+    return jsonify({
+        'unread_messages_count': direct_unread + broadcast_unread,
+        'latest_message': latest_message_payload,
+        'latest_course': latest_course_payload,
+        'user_classe': student_class
+    })
+
+
 @app.route('/api/messages/conversations', methods=['GET'])
 @login_required
 def get_conversations():
