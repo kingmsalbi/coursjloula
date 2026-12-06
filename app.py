@@ -2970,6 +2970,11 @@ def view_message_file(message_id):
         return jsonify({'error': "Le fichier physique n'est plus disponible sur le serveur"}), 404
 
     ext = os.path.splitext(msg['file_name'])[1].lower() if msg['file_name'] else ''
+    raw_token = request.args.get('auth_token')
+    auth_q = f"?auth_token={urllib.parse.quote(raw_token)}" if raw_token else ""
+    auth_amp = f"&auth_token={urllib.parse.quote(raw_token)}" if raw_token else ""
+    download_url = f"/api/messages/files/{message_id}/download{auth_q}"
+    raw_file_url = f"/api/messages/files/{message_id}/view?raw=1{auth_amp}"
 
     # Word documents: render HTML directly in iframe
     if ext in ('.docx', '.doc'):
@@ -2977,22 +2982,49 @@ def view_message_file(message_id):
         html_content = render_docx(full_path, msg['file_name'])
         return Response(html_content, mimetype='text/html; charset=utf-8')
 
-    # Images
-    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'):
-        return send_file(
-            full_path,
-            mimetype=msg['mime_type'] or 'image/jpeg',
-            as_attachment=False,
-            download_name=msg['file_name']
-        )
+    # Images: raw for inline thumbnails (?raw=1), interactive zoom/rotate viewer otherwise
+    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp'):
+        if request.args.get('raw') == '1':
+            return send_file(
+                full_path,
+                mimetype=msg['mime_type'] or 'image/jpeg',
+                as_attachment=False,
+                download_name=msg['file_name']
+            )
+        from document_viewer import render_image_viewer
+        html_content = render_image_viewer(raw_file_url, msg['file_name'], download_url)
+        return Response(html_content, mimetype='text/html; charset=utf-8')
 
-    # PowerPoint / Excel fallback
-    if ext in ('.ppt', '.pptx', '.xls', '.xlsx'):
+    # Excel spreadsheets: render interactive HTML sheets
+    if ext in ('.xlsx', '.xlsm'):
+        from document_viewer import render_excel_viewer
+        html_content = render_excel_viewer(full_path, msg['file_name'], download_url)
+        return Response(html_content, mimetype='text/html; charset=utf-8')
+
+    # PowerPoint / legacy Excel fallback
+    if ext in ('.ppt', '.pptx', '.xls'):
         from document_viewer import render_office_fallback
-        auth_param = f"?auth_token={request.args.get('auth_token')}" if request.args.get('auth_token') else ""
-        download_url = f"/api/messages/files/{message_id}/download{auth_param}"
         html_content = render_office_fallback(msg['file_name'], download_url)
         return Response(html_content, mimetype='text/html; charset=utf-8')
+
+    # Text & Code files: readable formatted viewer
+    if ext in ('.txt', '.py', '.html', '.css', '.js', '.sql', '.json', '.csv', '.md', '.xml', '.log'):
+        from document_viewer import render_text_viewer
+        html_content = render_text_viewer(full_path, msg['file_name'], download_url)
+        return Response(html_content, mimetype='text/html; charset=utf-8')
+
+    # Audio & Video players
+    if ext in ('.mp3', '.wav', '.ogg', '.m4a', '.aac'):
+        if request.args.get('raw') == '1':
+            return send_file(full_path, mimetype=msg['mime_type'] or 'audio/mpeg', as_attachment=False, download_name=msg['file_name'])
+        from document_viewer import render_media_viewer
+        return Response(render_media_viewer(raw_file_url, msg['file_name'], 'audio', download_url), mimetype='text/html; charset=utf-8')
+
+    if ext in ('.mp4', '.webm', '.mov'):
+        if request.args.get('raw') == '1':
+            return send_file(full_path, mimetype=msg['mime_type'] or 'video/mp4', as_attachment=False, download_name=msg['file_name'])
+        from document_viewer import render_media_viewer
+        return Response(render_media_viewer(raw_file_url, msg['file_name'], 'video', download_url), mimetype='text/html; charset=utf-8')
 
     # PDF documents
     if ext == '.pdf':
@@ -3004,10 +3036,7 @@ def view_message_file(message_id):
                 download_name=msg['file_name']
             )
         from document_viewer import render_pdf_viewer
-        auth_param = f"&auth_token={request.args.get('auth_token')}" if request.args.get('auth_token') else ""
-        raw_pdf_url = f"/api/messages/files/{message_id}/view?raw=1{auth_param}"
-        download_url = f"/api/messages/files/{message_id}/download{auth_param.replace('&', '?', 1)}"
-        html_content = render_pdf_viewer(raw_pdf_url, msg['file_name'], download_url)
+        html_content = render_pdf_viewer(raw_file_url, msg['file_name'], download_url)
         return Response(html_content, mimetype='text/html; charset=utf-8')
 
     # Default inline display

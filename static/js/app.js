@@ -1835,18 +1835,30 @@ class App {
         const safeRawName = (m.file_name || '').replace(/'/g, "\\'");
 
         if (isImg) {
+            const rawAmp = authParam ? `&${authParam.slice(1)}` : '';
             return `
                 <div class="mt-2 mb-1">
                     <a href="/api/messages/files/${m.id}/view${authParam}" target="_blank" onclick="event.preventDefault(); app.openMessageFileViewer(${m.id}, '${safeRawName}')" 
-                       class="block group relative overflow-hidden rounded-xl border ${isMine ? 'border-blue-400/50' : 'border-slate-200'} bg-black/5" title="Agrandir l'image">
-                        <img src="/api/messages/files/${m.id}/view${authParam}" alt="${fileName}" 
+                       class="block group relative overflow-hidden rounded-xl border ${isMine ? 'border-blue-400/50' : 'border-slate-200'} bg-black/5" title="Lire / Agrandir l'image">
+                        <img src="/api/messages/files/${m.id}/view?raw=1${rawAmp}" alt="${fileName}" 
                              loading="lazy"
                              class="max-h-56 w-auto max-w-full rounded-xl object-contain group-hover:scale-[1.02] transition-transform duration-200" 
                              onerror="this.onerror=null; this.parentElement.innerHTML='<span class=\\'p-3 text-xs block text-slate-400\\'>🖼️ Image indisponible</span>';">
                     </a>
-                    <div class="flex items-center justify-between text-[10px] mt-1 px-1 ${isMine ? 'text-blue-200' : 'text-slate-500'}">
-                        <span class="truncate max-w-[180px]">${fileName}</span>
-                        <span class="font-mono">${sizeFormatted}</span>
+                    <div class="flex items-center justify-between gap-2 text-[10px] mt-1.5 px-1 ${isMine ? 'text-blue-200' : 'text-slate-500'}">
+                        <span class="truncate max-w-[140px]">${fileName} (${sizeFormatted})</span>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="app.openMessageFileViewer(${m.id}, '${safeRawName}')" 
+                                    class="px-2 py-0.5 rounded-md ${isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-blue-100 hover:bg-blue-200 text-blue-800'} font-bold transition-colors" 
+                                    title="Lire en plein écran">
+                                👁️ Lire
+                            </button>
+                            <a href="/api/messages/files/${m.id}/download${authParam}" 
+                               class="px-2 py-0.5 rounded-md ${isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'} font-bold transition-colors" 
+                               title="Télécharger">
+                                ⬇️
+                            </a>
+                        </div>
                     </div>
                 </div>
             `;
@@ -1854,7 +1866,7 @@ class App {
 
         return `
             <div class="mt-2 p-2 sm:p-2.5 rounded-xl ${isMine ? 'bg-blue-700/60 border border-blue-400/40 text-white' : 'bg-slate-50 border border-slate-200 text-slate-800'} flex items-center justify-between gap-2.5 shadow-xs">
-                <div class="flex items-center gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0 cursor-pointer" onclick="app.openMessageFileViewer(${m.id}, '${safeRawName}')" title="Cliquer pour lire">
                     <span class="text-xl shrink-0">${icon}</span>
                     <div class="min-w-0">
                         <div class="text-xs font-bold truncate max-w-[150px] sm:max-w-[210px]" title="${fileName}">
@@ -1867,9 +1879,9 @@ class App {
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     <button type="button" onclick="app.openMessageFileViewer(${m.id}, '${safeRawName}')" 
-                            class="p-1.5 rounded-lg ${isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-blue-100 hover:bg-blue-200 text-blue-800'} text-xs font-bold transition-colors" 
-                            title="Visualiser">
-                        👁️
+                            class="px-2 py-1.5 rounded-lg ${isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-blue-100 hover:bg-blue-200 text-blue-800'} text-xs font-bold transition-colors flex items-center gap-1" 
+                            title="Lire le fichier">
+                        <span>👁️</span> Lire
                     </button>
                     <a href="/api/messages/files/${m.id}/download${authParam}" 
                        class="p-1.5 rounded-lg ${isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'} text-xs font-bold transition-colors" 

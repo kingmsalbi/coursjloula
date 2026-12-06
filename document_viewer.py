@@ -796,3 +796,367 @@ def render_office_fallback(file_name, download_url):
 </body>
 </html>
 """
+
+
+def render_image_viewer(raw_url, file_name, download_url):
+    safe_name = html.escape(file_name or "Image")
+    safe_raw = html.escape(raw_url)
+    safe_dl = html.escape(download_url)
+    return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <title>{safe_name}</title>
+    <style>
+        * {{ box-sizing: border-box; }}
+        body {{
+            margin: 0;
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }}
+        .toolbar {{
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 12px;
+            background: #1e293b;
+            border-bottom: 1px solid #334155;
+            z-index: 10;
+        }}
+        .btn {{
+            background: #334155;
+            color: #f8fafc;
+            border: 1px solid #475569;
+            border-radius: 10px;
+            padding: 7px 12px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }}
+        .btn:hover {{ background: #475569; }}
+        .btn-primary {{ background: #2563eb; border-color: #3b82f6; }}
+        .btn-primary:hover {{ background: #1d4ed8; }}
+        .stage {{
+            flex: 1;
+            overflow: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }}
+        #previewImg {{
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+            transition: transform 0.2s ease;
+            transform-origin: center center;
+        }}
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <button class="btn" onclick="zoomOut()">➖ Zoom -</button>
+        <button class="btn" onclick="zoomIn()">➕ Zoom +</button>
+        <button class="btn" onclick="rotateImg()">🔄 Pivoter</button>
+        <button class="btn" onclick="resetView()">↺ Ajuster</button>
+        <a class="btn btn-primary" href="{safe_dl}">⬇️ Télécharger</a>
+    </div>
+    <div class="stage">
+        <img id="previewImg" src="{safe_raw}" alt="{safe_name}">
+    </div>
+    <script>
+        let scale = 1, rot = 0;
+        const img = document.getElementById('previewImg');
+        function apply() {{
+            img.style.transform = `scale(${{scale}}) rotate(${{rot}}deg)`;
+        }}
+        function zoomIn() {{ scale = Math.min(4, +(scale + 0.25).toFixed(2)); apply(); }}
+        function zoomOut() {{ scale = Math.max(0.5, +(scale - 0.25).toFixed(2)); apply(); }}
+        function rotateImg() {{ rot = (rot + 90) % 360; apply(); }}
+        function resetView() {{ scale = 1; rot = 0; apply(); }}
+    </script>
+</body>
+</html>
+"""
+
+
+def render_text_viewer(file_path, file_name, download_url):
+    safe_name = html.escape(file_name or "Fichier texte")
+    safe_dl = html.escape(download_url)
+    content = ""
+    try:
+        with open(file_path, 'rb') as f:
+            raw = f.read(512 * 1024)  # Max 512 KB preview
+        try:
+            content = raw.decode('utf-8')
+        except UnicodeDecodeError:
+            content = raw.decode('latin-1', errors='replace')
+    except Exception as e:
+        return render_error_page(f"Impossible de lire le fichier : {str(e)}", file_name)
+
+    escaped_content = html.escape(content)
+    return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{safe_name}</title>
+    <style>
+        * {{ box-sizing: border-box; }}
+        body {{
+            margin: 0;
+            background: #0f172a;
+            color: #e2e8f0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }}
+        .toolbar {{
+            position: sticky;
+            top: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 14px;
+            background: #1e293b;
+            border-bottom: 1px solid #334155;
+            z-index: 10;
+        }}
+        .title {{ font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+        .actions {{ display: flex; gap: 8px; shrink: 0; }}
+        .btn {{
+            background: #334155;
+            color: #f8fafc;
+            border: 1px solid #475569;
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+        }}
+        .btn-primary {{ background: #2563eb; border-color: #3b82f6; }}
+        pre {{
+            margin: 0;
+            padding: 16px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 14px;
+            line-height: 1.65;
+            white-space: pre-wrap;
+            word-break: break-word;
+            overflow-x: auto;
+            flex: 1;
+        }}
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <div class="title">📄 {safe_name}</div>
+        <div class="actions">
+            <button class="btn" onclick="copyText()">📋 Copier</button>
+            <a class="btn btn-primary" href="{safe_dl}">⬇️ Télécharger</a>
+        </div>
+    </div>
+    <pre id="fileContent">{escaped_content}</pre>
+    <script>
+        function copyText() {{
+            const txt = document.getElementById('fileContent').innerText;
+            if (navigator.clipboard) {{
+                navigator.clipboard.writeText(txt).then(() => alert('Contenu copié !'));
+            }}
+        }}
+    </script>
+</body>
+</html>
+"""
+
+
+def render_excel_viewer(file_path, file_name, download_url):
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(file_path, data_only=True, read_only=True)
+        sheets_html = []
+        tabs_html = []
+        for idx, sheet_name in enumerate(wb.sheetnames):
+            ws = wb[sheet_name]
+            active_tab = "active" if idx == 0 else ""
+            display_style = "block" if idx == 0 else "none"
+            tabs_html.append(f'<button class="tab {active_tab}" onclick="showSheet({idx}, this)">{html.escape(sheet_name)}</button>')
+            rows_html = []
+            for r_idx, row in enumerate(ws.iter_rows(values_only=True)):
+                if r_idx >= 300:
+                    rows_html.append('<tr><td colspan="20" style="text-align:center;color:#94a3b8;">... Aperçu limité aux 300 premières lignes (téléchargez pour voir tout) ...</td></tr>')
+                    break
+                if all(v is None or str(v).strip() == '' for v in row):
+                    continue
+                tag = 'th' if r_idx == 0 else 'td'
+                cells = ''.join(f'<{tag}>{html.escape("" if v is None else str(v))}</{tag}>' for v in row)
+                rows_html.append(f'<tr>{cells}</tr>')
+            sheets_html.append(f'<div id="sheet-{idx}" class="sheet-wrap" style="display:{display_style}"><table>{"".join(rows_html) or "<tr><td>Feuille vide</td></tr>"}</table></div>')
+        wb.close()
+    except Exception:
+        return render_office_fallback(file_name, download_url)
+
+    safe_name = html.escape(file_name or "Tableau Excel")
+    safe_dl = html.escape(download_url)
+    return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{safe_name}</title>
+    <style>
+        * {{ box-sizing: border-box; }}
+        body {{
+            margin: 0;
+            background: #f8fafc;
+            color: #0f172a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }}
+        .header {{
+            position: sticky;
+            top: 0;
+            background: #1e293b;
+            color: #fff;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            z-index: 10;
+        }}
+        .btn {{
+            background: #2563eb;
+            color: #fff;
+            text-decoration: none;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }}
+        .tabs {{
+            display: flex;
+            gap: 6px;
+            padding: 8px 12px;
+            background: #e2e8f0;
+            overflow-x: auto;
+        }}
+        .tab {{
+            border: none;
+            background: #fff;
+            color: #334155;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }}
+        .tab.active {{ background: #2563eb; color: #fff; }}
+        .sheet-wrap {{ overflow-x: auto; padding: 12px; }}
+        table {{
+            border-collapse: collapse;
+            width: 100%;
+            background: #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            font-size: 13px;
+        }}
+        th, td {{
+            border: 1px solid #cbd5e1;
+            padding: 8px 10px;
+            text-align: left;
+            white-space: nowrap;
+        }}
+        th {{ background: #eff6ff; color: #1e3a8a; font-weight: 700; }}
+        tr:nth-child(even) td {{ background: #f8fafc; }}
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div style="font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📊 {safe_name}</div>
+        <a class="btn" href="{safe_dl}">⬇️ Télécharger</a>
+    </div>
+    <div class="tabs">{"".join(tabs_html)}</div>
+    {"".join(sheets_html)}
+    <script>
+        function showSheet(idx, btn) {{
+            document.querySelectorAll('.sheet-wrap').forEach(el => el.style.display = 'none');
+            document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+            const target = document.getElementById('sheet-' + idx);
+            if (target) target.style.display = 'block';
+            if (btn) btn.classList.add('active');
+        }}
+    </script>
+</body>
+</html>
+"""
+
+
+def render_media_viewer(raw_url, file_name, media_type, download_url):
+    safe_name = html.escape(file_name or "Média")
+    safe_raw = html.escape(raw_url)
+    safe_dl = html.escape(download_url)
+    if media_type == 'video':
+        player = f'<video controls playsinline style="max-width:100%;max-height:72vh;border-radius:12px;background:#000;"><source src="{safe_raw}">Votre navigateur ne supporte pas la lecture vidéo.</video>'
+        icon = "🎬"
+    else:
+        player = f'<audio controls style="width:100%;max-width:460px;"><source src="{safe_raw}">Votre navigateur ne supporte pas la lecture audio.</audio>'
+        icon = "🎵"
+    return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{safe_name}</title>
+    <style>
+        body {{
+            margin: 0;
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            gap: 18px;
+        }}
+        .title {{ font-size: 16px; font-weight: 700; text-align: center; word-break: break-word; }}
+        .btn {{
+            background: #2563eb;
+            color: #fff;
+            text-decoration: none;
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+        }}
+    </style>
+</head>
+<body>
+    <div class="title">{icon} {safe_name}</div>
+    {player}
+    <a class="btn" href="{safe_dl}">⬇️ Télécharger</a>
+</body>
+</html>
+"""
