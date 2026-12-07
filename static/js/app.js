@@ -425,13 +425,10 @@ class App {
     switchView(viewName) {
         // STRICT ROLE-BASED ACCESS CONTROL:
         // A student ONLY has access to student-courses (courses & messaging)
+        // A teacher can also open student-courses to consult courses like a student
         if (this.currentUser?.role === 'student') {
             if (viewName !== 'student-courses' && viewName !== 'auth') {
                 viewName = 'student-courses';
-            }
-        } else if (this.currentUser?.role === 'teacher') {
-            if (viewName === 'student-courses') {
-                viewName = 'teacher-dashboard';
             }
         }
 
@@ -496,6 +493,10 @@ class App {
                     const el = document.getElementById('teacherCoursesView');
                     if (el) el.classList.remove('hidden');
                     this.setTeacherNavActive('courses');
+                } else if (viewName === 'student-courses') {
+                    const el = document.getElementById('studentCoursesView');
+                    if (el) el.classList.remove('hidden');
+                    this.setTeacherNavActive('preview');
                 }
             } else {
                 // STUDENT: L'élève n'a QUE les cours et les messages!
@@ -518,10 +519,12 @@ class App {
         const btnDash = document.getElementById('navBtnTeacherDash');
         const btnClasses = document.getElementById('navBtnTeacherClasses');
         const btnCourses = document.getElementById('navBtnTeacherCourses');
+        const btnPreview = document.getElementById('navBtnTeacherPreview');
 
         const mobDash = document.getElementById('mobBtnTeacherDash');
         const mobClasses = document.getElementById('mobBtnTeacherClasses');
         const mobCourses = document.getElementById('mobBtnTeacherCourses');
+        const mobPreview = document.getElementById('mobBtnTeacherPreview');
 
         const resetBtn = (btn) => {
             if (!btn) return;
@@ -548,10 +551,12 @@ class App {
         resetBtn(btnDash);
         resetBtn(btnClasses);
         resetBtn(btnCourses);
+        resetBtn(btnPreview);
 
         resetMobBtn(mobDash);
         resetMobBtn(mobClasses);
         resetMobBtn(mobCourses);
+        resetMobBtn(mobPreview);
 
         if (activeTab === 'dashboard') {
             activateBtn(btnDash);
@@ -562,6 +567,9 @@ class App {
         } else if (activeTab === 'courses') {
             activateBtn(btnCourses);
             activateMobBtn(mobCourses);
+        } else if (activeTab === 'preview') {
+            activateBtn(btnPreview);
+            activateMobBtn(mobPreview);
         }
     }
 
@@ -1107,11 +1115,28 @@ class App {
         const isAdmin = this.currentUser?.is_admin;
         const currentUserId = this.currentUser?.id;
 
+        const curToken = this.token || localStorage.getItem('auth_token') || '';
+        const authQuery = curToken ? `?auth_token=${encodeURIComponent(curToken)}` : '';
+
         tbody.innerHTML = this.courses.map(c => {
             const filesCount = c.files ? c.files.length : 0;
             const canManage = isAdmin || (c.author_id === currentUserId);
             const authorName = c.author_name || 'Prof. Msalbi';
             const icon = authorName.toLowerCase().includes('jamila') ? '👩‍🏫' : '👨‍🏫';
+            const filesHtml = filesCount > 0 ? c.files.map(f => {
+                const safeName = (f.file_name || 'Document').replace(/'/g, "\\'");
+                return `
+                    <div class="flex items-center gap-1.5 mb-1 last:mb-0">
+                        <span class="text-xs text-slate-700 truncate max-w-[160px]" title="${this.escapeHtml(f.file_name)}">📄 ${this.escapeHtml(f.file_name)}</span>
+                        <button onclick="app.openDocumentViewer(${f.id}, ${c.id}, '${safeName}')" class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-all shrink-0" title="Lire le document">
+                            👁️ Lire
+                        </button>
+                        <a href="/api/files/${f.id}/download${authQuery}" class="px-1.5 py-0.5 text-[11px] font-semibold rounded-md bg-slate-200 text-slate-700 hover:bg-slate-300 transition-all shrink-0" title="Télécharger">
+                            ⬇️
+                        </a>
+                    </div>
+                `;
+            }).join('') : '<span class="text-xs text-slate-400">Aucun document</span>';
 
             return `
                 <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100">
@@ -1129,7 +1154,7 @@ class App {
                         <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 border border-blue-200">${c.subject}</span>
                     </td>
                     <td class="px-6 py-4 text-xs font-medium text-slate-600">${c.classe}</td>
-                    <td class="px-6 py-4 text-xs font-bold text-slate-700">${filesCount} document(s)</td>
+                    <td class="px-6 py-4">${filesHtml}</td>
                     <td class="px-6 py-4 text-right space-x-2">
                         ${canManage ? `
                             <button onclick="app.openEditCourseModal(${c.id})" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200 transition-all">
