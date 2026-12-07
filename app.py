@@ -3140,10 +3140,11 @@ def view_message_file(message_id):
         html_content = render_text_viewer(full_path, msg['file_name'], download_url)
         return Response(html_content, mimetype='text/html; charset=utf-8')
 
-    # Audio & Video players
-    if ext in ('.mp3', '.wav', '.ogg', '.m4a', '.aac'):
+    # Audio & Video players (note: voice messages often use .webm with audio/webm mime)
+    mime_lower = (msg['mime_type'] or '').lower()
+    if ext in ('.mp3', '.wav', '.ogg', '.m4a', '.aac') or (ext == '.webm' and mime_lower.startswith('audio/')):
         if request.args.get('raw') == '1':
-            return send_file(full_path, mimetype=msg['mime_type'] or 'audio/mpeg', as_attachment=False, download_name=msg['file_name'])
+            return send_file(full_path, mimetype=msg['mime_type'] or 'audio/webm', as_attachment=False, download_name=msg['file_name'])
         from document_viewer import render_media_viewer
         return Response(render_media_viewer(raw_file_url, msg['file_name'], 'audio', download_url), mimetype='text/html; charset=utf-8')
 
@@ -3361,6 +3362,321 @@ def get_message_contacts():
 
     conn.close()
     return jsonify({'contacts': contacts})
+
+# ==========================================
+# QUIZ / QCM AUTO-CORRIGÉS
+# ==========================================
+
+@app.route('/api/quizzes', methods=['GET'])
+@login_required
+def list_quizzes():
+    import json as _json
+    user_id, role = get_auth_user()
+    conn = get_db()
+    cursor = conn.cursor()
+
+    me = cursor.execute("SELECT id, role, classe, is_admin FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not me:
+        conn.close()
+        return jsonify({'quizzes': []})
+
+    if me['role'] == 'student':
+        student_class = (me['classe'] or '').strip()
+        rows = cursor.execute('''
+            SELECT q.*, u.full_name AS author_name,
+                   (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id) AS question_count
+            FROM quizzes q
+            LEFT JOIN users u ON q.author_id = u.id
+            WHERE q.is_published = 1
+              AND (LOWER(TRIM(q.classe)) = LOWER(TRIM(?)) OR LOWER(TRIM(q.classe)) = 'toutes les classes')
+            ORDER BY q.id DESC
+        ''', (student_class,)).fetchall()
+
+        quizzes = []
+        for r in rows:
+            q = dict(r)
+            last_att = cursor.execute('''
+                SELECT score, total, submitted_at
+                FROM quiz_attempts
+                WHERE quiz_id = ? AND student_id = ?
+                ORDER BY id DESC LIMIT 1
+            ''', (q['id'], user_id)).fetchone()
+            q['my_attempt'] = dict(last_att) if last_att else None
+            quizzes.append(q)
+    else:
+        is_admin = bool(me['is_admin']) or is_user_admin(user_id)
+        if is_admin:
+            rows = cursor.execute('''
+                SELECT q.*, u.full_name AS author_name,
+                       (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id) AS question_count,
+                       (SELECT COUNT(DISTINCT qa.student_id) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS attempts_count,
+                       (SELECT ROUND(AVG(CAST(qa.score AS FLOAT) * 100.0 / NULLIF(qa.total, 0)), 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS avg_percent
+                FROM quizzes q
+                LEFT JOIN users u ON q.author_id = u.id
+                ORDER BY q.id DESC
+            ''').fetchall()
+        else:
+            assigned = get_teacher_classes(user_id)
+            if assigned:
+                placeholders = ','.join(['?'] * len(assigned))
+                rows = cursor.execute(f'''
+                    SELECT q.*, u.full_name AS author_name,
+                           (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id) AS question_count,
+                           (SELECT COUNT(DISTINCT qa.student_id) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS attempts_count,
+                           (SELECT ROUND(AVG(CAST(qa.score AS FLOAT) * 100.0 / NULLIF(qa.total, 0)), 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS avg_percent
+                    FROM quizzes q
+                    LEFT JOIN users u ON q.author_id = u.id
+                    WHERE q.author_id = ? OR q.classe IN ({placeholders}) OR LOWER(TRIM(q.classe)) = 'toutes les classes'
+                    ORDER BY q.id DESC
+                ''', [user_id] + assigned).fetchall()
+            else:
+                rows = cursor.execute('''
+                    SELECT q.*, u.full_name AS author_name,
+                           (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id) AS question_count,
+                           (SELECT COUNT(DISTINCT qa.student_id) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS attempts_count,
+                           (SELECT ROUND(AVG(CAST(qa.score AS FLOAT) * 100.0 / NULLIF(qa.total, 0)), 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS avg_percent
+                    FROM quizzes q
+                    LEFT JOIN users u ON q.author_id = u.id
+                    WHERE q.author_id = ?
+                    ORDER BY q.id DESC
+                ''', (user_id,)).fetchall()
+        quizzes = [dict(r) for r in rows]
+
+    conn.close()
+    return jsonify({'quizzes': quizzes})
+
+
+@app.route('/api/quizzes', methods=['POST'])
+@teacher_required
+def create_quiz():
+    import json as _json
+    user_id, _ = get_auth_user()
+    data = request.get_json(silent=True) or {}
+
+    title = (data.get('title') or '').strip()
+    subject = (data.get('subject') or 'Général').strip()
+    classe = (data.get('classe') or 'Toutes les classes').strip()
+    description = (data.get('description') or '').strip()
+    questions = data.get('questions') or []
+
+    if not title:
+        return jsonify({'error': 'Le titre du quiz est obligatoire.'}), 400
+    if not isinstance(questions, list) or len(questions) == 0:
+        return jsonify({'error': 'Ajoutez au moins une question.'}), 400
+
+    valid_questions = []
+    for idx, q in enumerate(questions):
+        q_text = (q.get('question_text') or '').strip()
+        options = [str(o).strip() for o in (q.get('options') or []) if str(o).strip()]
+        try:
+            correct_idx = int(q.get('correct_index', 0))
+        except Exception:
+            correct_idx = 0
+        if not q_text or len(options) < 2:
+            return jsonify({'error': f'La question {idx + 1} doit contenir un énoncé et au moins 2 choix.'}), 400
+        if correct_idx < 0 or correct_idx >= len(options):
+            correct_idx = 0
+        valid_questions.append((q_text, _json.dumps(options, ensure_ascii=False), correct_idx, idx))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO quizzes (title, subject, classe, description, author_id, is_published, created_at)
+        VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
+    ''', (title, subject, classe, description, user_id))
+    quiz_id = cursor.lastrowid
+
+    for q_text, opts_json, correct_idx, order_idx in valid_questions:
+        cursor.execute('''
+            INSERT INTO quiz_questions (quiz_id, question_text, options_json, correct_index, order_index)
+            VALUES (?, ?, ?, ?, ?)
+        ''', (quiz_id, q_text, opts_json, correct_idx, order_idx))
+
+    conn.commit()
+    conn.close()
+    notify_db_mutation()
+    return jsonify({'success': True, 'quiz_id': quiz_id, 'message': f'Quiz « {title} » publié avec succès !'})
+
+
+@app.route('/api/quizzes/<int:quiz_id>', methods=['GET'])
+@login_required
+def get_quiz_detail(quiz_id):
+    import json as _json
+    user_id, role = get_auth_user()
+    conn = get_db()
+    cursor = conn.cursor()
+
+    quiz = cursor.execute('''
+        SELECT q.*, u.full_name AS author_name
+        FROM quizzes q
+        LEFT JOIN users u ON q.author_id = u.id
+        WHERE q.id = ?
+    ''', (quiz_id,)).fetchone()
+    if not quiz:
+        conn.close()
+        return jsonify({'error': 'Quiz introuvable'}), 404
+
+    q_rows = cursor.execute('''
+        SELECT id, question_text, options_json, correct_index, order_index
+        FROM quiz_questions
+        WHERE quiz_id = ?
+        ORDER BY order_index ASC, id ASC
+    ''', (quiz_id,)).fetchall()
+
+    questions = []
+    for qr in q_rows:
+        try:
+            opts = _json.loads(qr['options_json'])
+        except Exception:
+            opts = []
+        item = {
+            'id': qr['id'],
+            'question_text': qr['question_text'],
+            'options': opts
+        }
+        if role == 'teacher':
+            item['correct_index'] = qr['correct_index']
+        questions.append(item)
+
+    last_attempt = None
+    if role == 'student':
+        att = cursor.execute('''
+            SELECT score, total, answers_json, submitted_at
+            FROM quiz_attempts
+            WHERE quiz_id = ? AND student_id = ?
+            ORDER BY id DESC LIMIT 1
+        ''', (quiz_id, user_id)).fetchone()
+        if att:
+            last_attempt = dict(att)
+
+    conn.close()
+    return jsonify({
+        'quiz': dict(quiz),
+        'questions': questions,
+        'last_attempt': last_attempt
+    })
+
+
+@app.route('/api/quizzes/<int:quiz_id>/submit', methods=['POST'])
+@login_required
+def submit_quiz(quiz_id):
+    import json as _json
+    user_id, role = get_auth_user()
+    data = request.get_json(silent=True) or {}
+    answers = data.get('answers') or {}
+
+    conn = get_db()
+    cursor = conn.cursor()
+    quiz = cursor.execute("SELECT * FROM quizzes WHERE id = ?", (quiz_id,)).fetchone()
+    if not quiz:
+        conn.close()
+        return jsonify({'error': 'Quiz introuvable'}), 404
+
+    q_rows = cursor.execute('''
+        SELECT id, question_text, options_json, correct_index
+        FROM quiz_questions
+        WHERE quiz_id = ?
+        ORDER BY order_index ASC, id ASC
+    ''', (quiz_id,)).fetchall()
+
+    score = 0
+    total = len(q_rows)
+    correction = []
+    saved_answers = {}
+
+    for qr in q_rows:
+        qid_str = str(qr['id'])
+        chosen = answers.get(qid_str)
+        if chosen is None:
+            chosen = answers.get(qr['id'])
+        try:
+            chosen_idx = int(chosen) if chosen is not None else -1
+        except Exception:
+            chosen_idx = -1
+
+        saved_answers[qid_str] = chosen_idx
+        is_correct = (chosen_idx == qr['correct_index'])
+        if is_correct:
+            score += 1
+        try:
+            opts = _json.loads(qr['options_json'])
+        except Exception:
+            opts = []
+        correction.append({
+            'question_id': qr['id'],
+            'question_text': qr['question_text'],
+            'options': opts,
+            'chosen_index': chosen_idx,
+            'correct_index': qr['correct_index'],
+            'is_correct': is_correct
+        })
+
+    if role == 'student':
+        cursor.execute('''
+            INSERT INTO quiz_attempts (quiz_id, student_id, score, total, answers_json, submitted_at)
+            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ''', (quiz_id, user_id, score, total, _json.dumps(saved_answers)))
+        conn.commit()
+        notify_db_mutation()
+
+    conn.close()
+    percent = round((score * 100.0 / total), 1) if total > 0 else 0
+    return jsonify({
+        'success': True,
+        'score': score,
+        'total': total,
+        'percent': percent,
+        'correction': correction
+    })
+
+
+@app.route('/api/quizzes/<int:quiz_id>/results', methods=['GET'])
+@teacher_required
+def get_quiz_results(quiz_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    quiz = cursor.execute("SELECT id, title, subject, classe FROM quizzes WHERE id = ?", (quiz_id,)).fetchone()
+    if not quiz:
+        conn.close()
+        return jsonify({'error': 'Quiz introuvable'}), 404
+
+    rows = cursor.execute('''
+        SELECT qa.id, qa.score, qa.total, qa.submitted_at,
+               u.full_name AS student_name, u.username, u.classe AS student_classe
+        FROM quiz_attempts qa
+        JOIN users u ON qa.student_id = u.id
+        WHERE qa.quiz_id = ?
+        ORDER BY qa.submitted_at DESC
+    ''', (quiz_id,)).fetchall()
+
+    conn.close()
+    return jsonify({
+        'quiz': dict(quiz),
+        'results': [dict(r) for r in rows]
+    })
+
+
+@app.route('/api/quizzes/<int:quiz_id>', methods=['DELETE'])
+@teacher_required
+def delete_quiz(quiz_id):
+    user_id, _ = get_auth_user()
+    conn = get_db()
+    cursor = conn.cursor()
+    quiz = cursor.execute("SELECT id, author_id FROM quizzes WHERE id = ?", (quiz_id,)).fetchone()
+    if not quiz:
+        conn.close()
+        return jsonify({'error': 'Quiz introuvable'}), 404
+
+    if not is_user_admin(user_id) and quiz['author_id'] != user_id:
+        conn.close()
+        return jsonify({'error': 'Vous ne pouvez supprimer que vos propres quiz.'}), 403
+
+    cursor.execute("DELETE FROM quizzes WHERE id = ?", (quiz_id,))
+    conn.commit()
+    conn.close()
+    notify_db_mutation()
+    return jsonify({'success': True, 'message': 'Quiz supprimé avec succès.'})
+
 
 # Initialize database on app startup (supports both local and Vercel serverless)
 try:

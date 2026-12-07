@@ -187,6 +187,36 @@ def init_db():
         UNIQUE(teacher_id, class_name)
     );
 
+    CREATE TABLE IF NOT EXISTS quizzes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT 'Général',
+        classe TEXT NOT NULL DEFAULT 'Toutes les classes',
+        description TEXT DEFAULT '',
+        author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        is_published INTEGER DEFAULT 1,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS quiz_questions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+        question_text TEXT NOT NULL,
+        options_json TEXT NOT NULL,
+        correct_index INTEGER NOT NULL DEFAULT 0,
+        order_index INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS quiz_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+        student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        score INTEGER NOT NULL DEFAULT 0,
+        total INTEGER NOT NULL DEFAULT 0,
+        answers_json TEXT NOT NULL DEFAULT '[]',
+        submitted_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_logs_user ON activity_logs(user_id);
     CREATE INDEX IF NOT EXISTS idx_logs_created ON activity_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_consult_user ON file_consultations(user_id);

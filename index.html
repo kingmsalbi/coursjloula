@@ -50,6 +50,9 @@
                         <button id="navBtnTeacherPreview" onclick="app.switchView('student-courses'); app.loadCourses();" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1.5" title="Consulter les cours comme un élève">
                             <span>👁️</span> Voir Cours
                         </button>
+                        <button id="navBtnTeacherQuiz" onclick="quizManager.openHub()" class="px-3 py-1.5 rounded-lg text-indigo-700 hover:bg-indigo-100 transition-all flex items-center gap-1.5 font-bold" title="Créer et gérer les Quiz / QCM">
+                            <span>📝</span> Quiz
+                        </button>
                         <button id="navBtnAdminTeachers" onclick="app.openAdminTeachersModal()" class="hidden px-3 py-1.5 rounded-lg text-purple-700 hover:bg-purple-100 transition-all flex items-center gap-1.5 font-bold">
                             <span>👥</span> Enseignants
                         </button>
@@ -159,6 +162,11 @@
                         class="w-full px-3.5 py-2.5 text-left text-xs font-bold rounded-xl text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors">
                     <span class="text-base">👁️</span> 
                     <span class="flex-1">Voir mes Cours (Vue Élève)</span>
+                </button>
+                <button id="mobBtnTeacherQuiz" onclick="quizManager.openHub(); app.closeMobileMenu();" 
+                        class="w-full px-3.5 py-2.5 text-left text-xs font-bold rounded-xl text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 transition-colors">
+                    <span class="text-base">📝</span> 
+                    <span class="flex-1">Quiz & QCM Auto-corrigés</span>
                 </button>
                 <button id="mobileNavBtnAdminTeachers" onclick="app.openAdminTeachersModal(); app.closeMobileMenu();" 
                         class="hidden w-full px-3.5 py-2.5 text-left text-xs font-bold rounded-xl text-purple-700 hover:bg-purple-50 flex items-center gap-2.5 transition-colors">
@@ -329,6 +337,9 @@
                             Consultez et téléchargez vos supports de cours, fiches de révision et exercices. Échangez en direct avec votre professeur via la messagerie.
                         </p>
                     </div>
+                    <button type="button" onclick="quizManager.openHub()" class="px-4 py-2.5 rounded-2xl bg-white text-indigo-700 hover:bg-indigo-50 font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 shrink-0">
+                        <span>📝</span> Quiz & QCM
+                    </button>
                 </div>
             </div>
 
@@ -1250,6 +1261,13 @@
                                 <span class="text-base sm:text-lg">📎</span>
                             </button>
 
+                            <!-- Voice Message Button -->
+                            <button type="button" id="chatVoiceBtn" onclick="app.toggleVoiceRecording()" 
+                                    class="p-2.5 sm:px-3 sm:py-2.5 rounded-2xl bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-600 font-bold text-sm border border-slate-200 hover:border-red-300 transition-all flex items-center justify-center shrink-0 shadow-xs" 
+                                    title="Enregistrer un message vocal">
+                                <span class="text-base sm:text-lg">🎤</span>
+                            </button>
+
                             <div class="flex-1 relative">
                                 <textarea id="chatInputText" rows="1" placeholder="Écrivez votre message ou joignez un fichier..." 
                                           onkeydown="if(event.key === 'Enter' && !event.shiftKey){ event.preventDefault(); app.handleSendMessage(); }"
@@ -1260,6 +1278,18 @@
                                 <span>➤</span>
                             </button>
                         </form>
+                        <!-- Live Voice Recording Bar -->
+                        <div id="chatVoiceRecordingBar" class="hidden mt-2 px-3 py-2 rounded-xl bg-red-50 border border-red-200 flex items-center justify-between gap-2 text-xs">
+                            <div class="flex items-center gap-2 font-bold text-red-700">
+                                <span class="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping"></span>
+                                <span>Enregistrement vocal...</span>
+                                <span id="chatVoiceTimer" class="font-mono bg-red-100 px-2 py-0.5 rounded-md">00:00</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="app.cancelVoiceRecording()" class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold">✕ Annuler</button>
+                                <button type="button" onclick="app.sendVoiceRecording()" class="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold">➤ Envoyer</button>
+                            </div>
+                        </div>
                     </div>
 
                 </div>
@@ -1388,9 +1418,99 @@
         </div>
     </div>
 
+    <!-- ========================================== -->
+    <!-- MODAL 12: QUIZ / QCM HUB MODAL -->
+    <!-- ========================================== -->
+    <div id="quizHubModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/75 backdrop-blur-sm overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden my-auto">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-indigo-50/70 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <button id="quizBackToListBtn" type="button" onclick="quizManager.showSection('list'); quizManager.loadQuizzes();" class="hidden px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold">← Retour</button>
+                    <span class="text-xl">📝</span>
+                    <h3 class="font-extrabold text-slate-900 text-base truncate">Quiz & QCM Auto-corrigés</h3>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="quizOpenCreateBtn" type="button" onclick="quizManager.openCreateForm()" class="hidden px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs">+ Nouveau Quiz</button>
+                    <button type="button" onclick="quizManager.closeHub()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center font-bold text-xs">✕</button>
+                </div>
+            </div>
+
+            <div class="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
+                <div id="quizListSection" class="space-y-3">
+                    <div id="quizListContainer" class="space-y-3"></div>
+                </div>
+
+                <div id="quizCreateSection" class="hidden space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Titre du Quiz *</label>
+                            <input type="text" id="quizCreateTitle" placeholder="Ex : Révision Chapitre 1 — Algorithmes" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Matière</label>
+                            <select id="quizCreateSubject" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="Informatique">Informatique</option>
+                                <option value="Mathématiques">Mathématiques</option>
+                                <option value="Physique - Chimie">Physique - Chimie</option>
+                                <option value="Sciences">Sciences</option>
+                                <option value="Économie">Économie</option>
+                                <option value="Gestion">Gestion</option>
+                                <option value="Français">Français</option>
+                                <option value="Anglais">Anglais</option>
+                                <option value="Arabe">Arabe</option>
+                                <option value="Général">Général</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Classe cible</label>
+                            <select id="quizCreateClasse" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="Toutes les classes">Toutes les classes</option>
+                                <option value="1s1">1s1</option>
+                                <option value="1s2">1s2</option>
+                                <option value="1s3">1s3</option>
+                                <option value="2 IT">2 IT</option>
+                                <option value="2 ECO">2 ECO</option>
+                                <option value="2 Lettre">2 Lettre</option>
+                                <option value="2 science">2 science</option>
+                                <option value="3eco">3eco</option>
+                                <option value="3 science">3 science</option>
+                                <option value="4 science">4 science</option>
+                                <option value="4eco">4eco</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Consigne / Description (optionnel)</label>
+                            <input type="text" id="quizCreateDesc" placeholder="Ex : 5 questions rapides pour préparer le devoir..." class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <div id="quizBuilderQuestions" class="space-y-3"></div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        <button type="button" onclick="quizManager.addBuilderQuestion()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
+                            + Ajouter une question
+                        </button>
+                        <button type="button" onclick="quizManager.submitCreateQuiz()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-md">
+                            🚀 Publier le Quiz
+                        </button>
+                    </div>
+                </div>
+
+                <div id="quizPlaySection" class="hidden">
+                    <div id="quizPlayContainer"></div>
+                </div>
+
+                <div id="quizResultsSection" class="hidden">
+                    <div id="quizResultsContainer"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
     <script src="/static/js/tracker.js?v=20261111_0045"></script>
     <script src="/static/js/dashboard.js?v=20261111_0045"></script>
-    <script src="/static/js/app.js?v=20261111_0045"></script>
+    <script src="/static/js/app.js?v=20261207"></script>
+    <script src="/static/js/quizzes.js?v=20261207"></script>
 </body>
 </html>

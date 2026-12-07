@@ -1874,6 +1874,107 @@ class App {
         return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext);
     }
 
+    isAudioFile(filename, mimeType) {
+        if (mimeType && String(mimeType).toLowerCase().startsWith('audio/')) return true;
+        if (!filename) return false;
+        const ext = (filename.split('.').pop() || '').toLowerCase();
+        return ['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext) || (ext === 'webm' && filename.toLowerCase().startsWith('vocal_'));
+    }
+
+    async toggleVoiceRecording() {
+        if (this.voiceRecorder && this.voiceRecorder.state === 'recording') {
+            this.sendVoiceRecording();
+            return;
+        }
+        if (!this.activeConversation) {
+            alert('Sélectionnez d\'abord une conversation.');
+            return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            alert('L\'enregistrement vocal n\'est pas supporté sur ce navigateur.');
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            this.voiceStream = stream;
+            this.voiceChunks = [];
+            this.voiceCancelled = false;
+
+            const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+            const supportedMime = mimeCandidates.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+            this.voiceMimeType = supportedMime || 'audio/webm';
+
+            this.voiceRecorder = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
+            this.voiceRecorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) this.voiceChunks.push(e.data);
+            };
+            this.voiceRecorder.onstop = async () => {
+                if (this.voiceStream) {
+                    this.voiceStream.getTracks().forEach(t => t.stop());
+                    this.voiceStream = null;
+                }
+                clearInterval(this.voiceTimerInterval);
+                const cancelled = this.voiceCancelled;
+                const chunks = this.voiceChunks || [];
+                const mime = this.voiceMimeType || 'audio/webm';
+                this.resetVoiceUi();
+
+                if (cancelled || !chunks.length) return;
+
+                const ext = mime.includes('mp4') ? 'm4a' : (mime.includes('ogg') ? 'ogg' : 'webm');
+                const blob = new Blob(chunks, { type: mime.split(';')[0] });
+                const fileName = `vocal_${Date.now()}.${ext}`;
+                const voiceFile = new File([blob], fileName, { type: mime.split(';')[0] });
+
+                this.selectedChatFile = voiceFile;
+                await this.handleSendMessage();
+            };
+
+            this.voiceRecorder.start();
+            this.voiceStartTime = Date.now();
+            const bar = document.getElementById('chatVoiceRecordingBar');
+            const timerEl = document.getElementById('chatVoiceTimer');
+            const micBtn = document.getElementById('chatVoiceBtn');
+            if (bar) bar.classList.remove('hidden');
+            if (micBtn) micBtn.classList.add('bg-red-600', 'text-white', 'border-red-600', 'animate-pulse');
+            if (timerEl) timerEl.textContent = '00:00';
+
+            this.voiceTimerInterval = setInterval(() => {
+                const sec = Math.floor((Date.now() - this.voiceStartTime) / 1000);
+                const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+                const ss = String(sec % 60).padStart(2, '0');
+                if (timerEl) timerEl.textContent = `${mm}:${ss}`;
+                if (sec >= 180) this.sendVoiceRecording(); // Max 3 min
+            }, 500);
+        } catch (err) {
+            alert('Impossible d\'accéder au microphone. Vérifiez l\'autorisation du micro.');
+        }
+    }
+
+    cancelVoiceRecording() {
+        this.voiceCancelled = true;
+        if (this.voiceRecorder && this.voiceRecorder.state === 'recording') {
+            this.voiceRecorder.stop();
+        } else {
+            this.resetVoiceUi();
+        }
+    }
+
+    sendVoiceRecording() {
+        this.voiceCancelled = false;
+        if (this.voiceRecorder && this.voiceRecorder.state === 'recording') {
+            this.voiceRecorder.stop();
+        }
+    }
+
+    resetVoiceUi() {
+        clearInterval(this.voiceTimerInterval);
+        const bar = document.getElementById('chatVoiceRecordingBar');
+        const micBtn = document.getElementById('chatVoiceBtn');
+        if (bar) bar.classList.add('hidden');
+        if (micBtn) micBtn.classList.remove('bg-red-600', 'text-white', 'border-red-600', 'animate-pulse');
+    }
+
     openMessageFileViewer(messageId, fileName) {
         const modal = document.getElementById('documentViewerModal');
         const titleEl = document.getElementById('viewerFileName');
@@ -1897,9 +1998,25 @@ class App {
 
         const fileName = this.escapeHtml(m.file_name || 'Pièce jointe');
         const isImg = this.isImageFile(m.file_name);
+        const isAudio = this.isAudioFile(m.file_name, m.mime_type);
         const icon = this.getFileIcon(m.file_name);
         const sizeFormatted = this.formatFileSize(m.file_size);
         const safeRawName = (m.file_name || '').replace(/'/g, "\\'");
+
+        if (isAudio) {
+            const rawAmp = authParam ? `&${authParam.slice(1)}` : '';
+            return `
+                <div class="mt-2 p-2.5 rounded-xl ${isMine ? 'bg-blue-700/60 border border-blue-400/40 text-white' : 'bg-slate-50 border border-slate-200 text-slate-800'} space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-bold">
+                        <span class="flex items-center gap-1.5 truncate">🎤 Message vocal</span>
+                        <a href="/api/messages/files/${m.id}/download${authParam}" class="px-2 py-0.5 rounded-md ${isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'} text-[10px] font-bold shrink-0" title="Télécharger l'audio">⬇️</a>
+                    </div>
+                    <audio controls preload="metadata" class="w-full max-w-[260px] h-9">
+                        <source src="/api/messages/files/${m.id}/view?raw=1${rawAmp}" type="${this.escapeHtml(m.mime_type || 'audio/webm')}">
+                    </audio>
+                </div>
+            `;
+        }
 
         if (isImg) {
             const rawAmp = authParam ? `&${authParam.slice(1)}` : '';
