@@ -14,7 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 object NotificationHelper {
 
     const val CHANNEL_ID = "channel_espace_msalbi_main"
-    private const val CHANNEL_NAME = "Notifications Espace Msalbi"
+    private const val CHANNEL_NAME = "Notifications Espace Lycée Ain Jaloula"
     private const val CHANNEL_DESC = "Nouveaux messages, cours publiés et annonces pédagogiques"
 
     fun createNotificationChannel(context: Context) {

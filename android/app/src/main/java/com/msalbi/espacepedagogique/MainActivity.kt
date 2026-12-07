@@ -482,7 +482,7 @@ class MainActivity : AppCompatActivity() {
         NotificationHelper.showNotification(
             context = this,
             title = "Connexion réussie",
-            message = "Bienvenue sur l'Espace Msalbi, $username !",
+            message = "Bienvenue sur l'Espace Lycée Ain Jaloula, $username !",
             notificationId = 100
         )
     }
