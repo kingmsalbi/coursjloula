@@ -497,19 +497,19 @@ class TeacherDashboard {
         document.getElementById('dossierContent').innerHTML = `
             <div class="space-y-6">
                 <!-- Header profile banner -->
-                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-blue-700 to-indigo-800 text-white shadow-md">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-2xl hero-atelier text-white shadow-md">
                     <div class="flex items-center gap-4">
-                        <div class="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl font-black text-white shadow-inner">
-                            ${student.full_name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
+                        <div class="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center text-2xl font-black text-white shadow-inner">
+                            ${this.escapeHtml((student.full_name || '').split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase())}
                         </div>
                         <div>
-                            <h3 class="text-xl font-bold tracking-tight">${student.full_name}</h3>
-                            <p class="text-blue-100 text-xs">Classe : <span class="font-semibold text-white">${student.classe}</span> • Identifiant : <span class="font-mono bg-white/10 px-2 py-0.5 rounded">@${student.username}</span></p>
-                            <p class="text-blue-200 text-xs mt-0.5">${student.email || 'Aucun email spécifié'}</p>
+                            <h3 class="text-xl font-bold tracking-tight">${this.escapeHtml(student.full_name)}</h3>
+                            <p class="text-blue-100 text-xs">Classe : <span class="font-semibold text-white">${this.escapeHtml(student.classe)}</span> • Identifiant : <span class="font-mono bg-white/10 px-2 py-0.5 rounded">@${this.escapeHtml(student.username)}</span></p>
+                            <p class="text-blue-200 text-xs mt-0.5">${this.escapeHtml(student.email || 'Aucun email spécifié')}</p>
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        <button onclick="teacherDashboard.resetPasswordPrompt(${student.id}, '${student.full_name}')" 
+                        <button onclick="teacherDashboard.resetPasswordPrompt(${student.id}, '${this.escapeJsAttr(student.full_name)}')" 
                                 class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/20 hover:bg-white/30 text-white transition-all">
                             🔑 Réinitialiser MDP
                         </button>
@@ -949,6 +949,26 @@ class TeacherDashboard {
         } catch (err) {
             alert('Erreur : ' + err.message);
         }
+    }
+
+    escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    escapeJsAttr(str) {
+        return String(str || '')
+            .replace(/\\/g, '\\\\')
+            .replace(/'/g, "\\'")
+            .replace(/"/g, '&quot;')
+            .replace(/\r/g, '\\r')
+            .replace(/\n/g, '\\n')
+            .replace(/</g, '\\x3c')
+            .replace(/>/g, '\\x3e');
     }
 }
 

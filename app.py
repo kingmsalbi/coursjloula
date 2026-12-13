@@ -1,7 +1,9 @@
 import os
+import re
 import urllib.parse
 import sqlite3
 import uuid
+from collections import deque
 from datetime import datetime, timedelta
 from functools import wraps
 
@@ -65,6 +67,12 @@ app = Flask(__name__, static_folder='static', template_folder='templates')
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 @app.before_request
+def block_direct_uploads():
+    req_path = urllib.parse.unquote(request.path or '').replace('\\', '/').lower()
+    if req_path == '/static/uploads' or req_path.startswith('/static/uploads/'):
+        return jsonify({'error': 'Accès direct aux fichiers téléversés interdit'}), 403
+
+@app.before_request
 def check_cloud_db_sync():
     global _last_blob_sync_time
     if IS_VERCEL:
@@ -82,22 +90,118 @@ def check_cloud_db_sync():
                 sync_from_blob(DB_PATH)
             except Exception:
                 pass
-app.config['SECRET_KEY'] = 'msalbi_super_secret_cours_key_2025_education'
+app.config['SECRET_KEY'] = (
+    os.environ.get('SECRET_KEY')
+    or os.environ.get('FLASK_SECRET_KEY')
+    or 'msalbi_super_secret_cours_key_2025_education'
+)
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
-if os.environ.get('VERCEL'):
+if os.environ.get('VERCEL') or os.environ.get('RENDER') or os.environ.get('FLASK_ENV') == 'production':
     app.config['SESSION_COOKIE_SECURE'] = True
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB max file upload
 app.config['UPLOAD_FOLDER'] = os.path.join(UPLOADS_DIR, 'courses')
 MESSAGES_UPLOAD_FOLDER = os.path.join(UPLOADS_DIR, 'messages')
 os.makedirs(MESSAGES_UPLOAD_FOLDER, exist_ok=True)
 
+# --- Security Headers, Rate Limiter & Input Sanitization Helpers ---
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_STORE = {}
+
+def _get_client_ip():
+    return (request.remote_addr or 'unknown').strip()
+
+def _rate_limit_check(bucket, key, limit, window_sec):
+    now = time.time()
+    full_key = f"{bucket}:{key}"
+    with _RATE_LIMIT_LOCK:
+        dq = _RATE_LIMIT_STORE.get(full_key)
+        if not dq:
+            return True, 0
+        while dq and (now - dq[0]) >= window_sec:
+            dq.popleft()
+        if len(dq) >= limit:
+            retry_after = max(1, int(window_sec - (now - dq[0])))
+            return False, retry_after
+        return True, 0
+
+def _rate_limit_record(bucket, key, window_sec):
+    now = time.time()
+    full_key = f"{bucket}:{key}"
+    with _RATE_LIMIT_LOCK:
+        dq = _RATE_LIMIT_STORE.setdefault(full_key, deque())
+        while dq and (now - dq[0]) >= window_sec:
+            dq.popleft()
+        dq.append(now)
+
+def _rate_limit_reset(bucket, key):
+    full_key = f"{bucket}:{key}"
+    with _RATE_LIMIT_LOCK:
+        _RATE_LIMIT_STORE.pop(full_key, None)
+
+def _safe_upload_path(rel_path):
+    if not rel_path:
+        return None
+    base = os.path.realpath(UPLOADS_DIR)
+    target = os.path.realpath(os.path.join(UPLOADS_DIR, rel_path))
+    try:
+        if os.path.commonpath([base, target]) == base:
+            return target
+    except ValueError:
+        return None
+    return None
+
+def _csv_safe(val):
+    s = '' if val is None else str(val)
+    if s and s[0] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + s
+    return s
+
+def sanitize_course_html(raw_html):
+    if not raw_html:
+        return ''
+    cleaned = str(raw_html)
+    # Remove dangerous tags and their inner content
+    for tag in ('script', 'iframe', 'object', 'embed', 'style', 'form', 'svg', 'math'):
+        cleaned = re.sub(rf'<{tag}\b[^>]*>.*?</{tag}>', '', cleaned, flags=re.IGNORECASE | re.DOTALL)
+        cleaned = re.sub(rf'<{tag}\b[^>]*/?>', '', cleaned, flags=re.IGNORECASE)
+    # Strip inline event handlers (onload=, onclick=, onerror=, etc.)
+    cleaned = re.sub(r'\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)', '', cleaned, flags=re.IGNORECASE)
+    # Neutralize dangerous URI schemes inside attributes
+    cleaned = re.sub(r'(href|src|action|formaction)\s*=\s*(["\'])\s*(?:javascript|vbscript|data\s*:\s*text/html)[^"\']*\2', r'\1=\2#\2', cleaned, flags=re.IGNORECASE)
+    return cleaned.strip()
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)')
+    if request.is_secure or request.headers.get('X-Forwarded-Proto', '').lower() == 'https':
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+    csp = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.tailwindcss.com; "
+        "font-src 'self' https://fonts.gstatic.com data:; "
+        "img-src 'self' data: blob: https://hrxceonzdtpcluwnitpk.supabase.co https://*.public.blob.vercel-storage.com; "
+        "media-src 'self' blob: https://hrxceonzdtpcluwnitpk.supabase.co; "
+        "frame-src 'self' blob: https://hrxceonzdtpcluwnitpk.supabase.co; "
+        "worker-src 'self' blob: https://cdnjs.cloudflare.com; "
+        "connect-src 'self' https://hrxceonzdtpcluwnitpk.supabase.co; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "frame-ancestors 'self';"
+    )
+    response.headers.setdefault('Content-Security-Policy', csp)
+    return response
+
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'png', 'jpg', 'jpeg', 'zip'}
 
 ALLOWED_MESSAGE_EXTENSIONS = {
     'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'rtf', 'csv', 'odt', 'ods', 'odp',
-    'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp',
+    'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp',
     'zip', 'rar', '7z', 'tar', 'gz',
     'mp3', 'wav', 'ogg', 'm4a', 'aac', 'mp4', 'webm',
     'py', 'sql', 'html', 'css', 'js', 'json', 'md'
@@ -227,6 +331,9 @@ def index():
 
 @app.route('/static/<path:filename>')
 def serve_static(filename):
+    norm = filename.replace('\\', '/').lstrip('/')
+    if norm.startswith('uploads/') or norm == 'uploads' or '..' in norm.split('/'):
+        return jsonify({'error': 'Accès direct aux fichiers téléversés interdit'}), 403
     static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
     resp = send_from_directory(static_dir, filename)
     if filename.endswith('.js') or filename.endswith('.css'):
@@ -249,12 +356,14 @@ def download_apk():
     return jsonify({'error': 'APK non disponible'}), 404
 
 @app.route('/api/public/sync-db', methods=['GET', 'POST'])
+@admin_required
 def force_sync_db():
     try:
         from supabase_storage import download_file_from_supabase
         download_file_from_supabase("database/partage_cours.db", DB_PATH)
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        print("[SyncDB Error]", e)
+        return jsonify({'error': 'Erreur lors de la synchronisation avec le stockage cloud.'}), 500
     conn = get_db()
     classes = [dict(r) for r in conn.execute("SELECT id, name FROM classes ORDER BY id ASC").fetchall()]
     user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -326,7 +435,7 @@ def get_public_students():
 @app.route('/api/public/teachers', methods=['GET'])
 def get_public_teachers():
     conn = get_db()
-    rows = conn.execute("SELECT id, username, full_name, email FROM users WHERE role = 'teacher' ORDER BY id ASC").fetchall()
+    rows = conn.execute("SELECT id, username, full_name FROM users WHERE role = 'teacher' ORDER BY id ASC").fetchall()
     teachers = [dict(r) for r in rows]
     conn.close()
     return jsonify({'teachers': teachers})
@@ -371,11 +480,22 @@ def login():
     if not ident or not password:
         return jsonify({'error': 'Veuillez saisir votre identifiant et votre mot de passe'}), 400
 
+    client_ip = _get_client_ip()
+    ident_lower = ident.lower()
+    login_user_key = f"{client_ip}:{ident_lower}"
+    ok_user, retry_u = _rate_limit_check('login_user', login_user_key, 8, 300)
+    ok_ip, retry_ip = _rate_limit_check('login_ip', client_ip, 25, 300)
+    if not ok_user or not ok_ip:
+        retry_after = max(retry_u, retry_ip)
+        resp = jsonify({'error': 'Trop de tentatives de connexion. Veuillez patienter quelques minutes avant de réessayer.'})
+        resp.status_code = 429
+        resp.headers['Retry-After'] = str(retry_after)
+        return resp
+
     conn = get_db()
     cursor = conn.cursor()
 
     # Smart matching: supports username, email, full French name, or Arabic name!
-    ident_lower = ident.lower()
     user = None
     classe = (data.get('classe') or '').strip()
     is_student_class = bool(classe and classe.lower() not in ['teacher', 'enseignant', 'professeur msalbi', 'admin', 'auto'])
@@ -464,26 +584,36 @@ def login():
 
     if not user or not check_password_hash(user['password_hash'], password):
         conn.close()
+        _rate_limit_record('login_user', login_user_key, 300)
+        _rate_limit_record('login_ip', client_ip, 300)
         return jsonify({'error': 'Identifiant ou mot de passe incorrect. Vérifiez vos identifiants ou cliquez sur l\'un des boutons d\'accès rapide ci-dessous.'}), 401
 
     # Verify class matching if a class was selected
     if is_student_class:
         if user['role'] == 'teacher':
             conn.close()
+            _rate_limit_record('login_user', login_user_key, 300)
+            _rate_limit_record('login_ip', client_ip, 300)
             return jsonify({
                 'error': f"Vous avez sélectionné une classe d'élèves, mais ces identifiants correspondent au compte Enseignant ({user['full_name']}). Veuillez choisir 'Espace Enseignant'."
             }), 401
         elif user['classe'] and user['classe'].lower() != classe.lower():
             conn.close()
+            _rate_limit_record('login_user', login_user_key, 300)
+            _rate_limit_record('login_ip', client_ip, 300)
             return jsonify({
                 'error': f"L'élève '{user['full_name']}' est inscrit dans la classe '{user['classe']}', et non dans '{classe}'."
             }), 401
     elif classe and classe.lower() in ['teacher', 'enseignant', 'professeur msalbi', 'admin']:
         if user['role'] != 'teacher':
             conn.close()
+            _rate_limit_record('login_user', login_user_key, 300)
+            _rate_limit_record('login_ip', client_ip, 300)
             return jsonify({
                 'error': f"Le compte '{user['full_name']}' est un compte élève (Classe : {user['classe']}). Veuillez sélectionner sa classe pour vous connecter."
             }), 401
+
+    _rate_limit_reset('login_user', login_user_key)
 
     session_token = str(uuid.uuid4())
     session.permanent = remember_me
@@ -532,6 +662,18 @@ def login():
 @app.route('/api/auth/change-password', methods=['POST'])
 @login_required
 def change_password():
+    user_id, _ = get_auth_user()
+    if not user_id:
+        user_id = session.get('user_id')
+
+    ok_pw, retry_pw = _rate_limit_check('change_pw', str(user_id), 10, 900)
+    if not ok_pw:
+        resp = jsonify({'error': 'Trop de tentatives de modification de mot de passe. Veuillez patienter avant de réessayer.'})
+        resp.status_code = 429
+        resp.headers['Retry-After'] = str(retry_pw)
+        return resp
+    _rate_limit_record('change_pw', str(user_id), 900)
+
     data = request.get_json() or {}
     old_password = data.get('old_password') or ''
     new_password = data.get('new_password') or ''
@@ -540,15 +682,12 @@ def change_password():
     if not old_password or not new_password:
         return jsonify({'error': 'Veuillez saisir votre mot de passe actuel et votre nouveau mot de passe'}), 400
 
-    if len(new_password) < 4:
-        return jsonify({'error': 'Le nouveau mot de passe doit comporter au moins 4 caractères'}), 400
+    if len(new_password) < 6:
+        return jsonify({'error': 'Le nouveau mot de passe doit comporter au moins 6 caractères'}), 400
 
     if new_password != confirm_password:
         return jsonify({'error': 'La confirmation ne correspond pas au nouveau mot de passe'}), 400
 
-    user_id, _ = get_auth_user()
-    if not user_id:
-        user_id = session.get('user_id')
     conn = get_db()
     cursor = conn.cursor()
     user = cursor.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -558,6 +697,21 @@ def change_password():
         return jsonify({'error': 'Votre mot de passe actuel est incorrect'}), 400
 
     cursor.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new_password), user_id))
+
+    cur_token = None
+    auth_header = request.headers.get('Authorization', '')
+    if auth_header.startswith('Bearer '):
+        cur_token = auth_header.split(' ', 1)[1].strip()
+    elif session.get('session_token'):
+        cur_token = session.get('session_token')
+
+    if cur_token:
+        cursor.execute(
+            "UPDATE student_sessions SET is_active = 0 WHERE user_id = ? AND session_token != ?",
+            (user_id, cur_token)
+        )
+    else:
+        cursor.execute("UPDATE student_sessions SET is_active = 0 WHERE user_id = ?", (user_id,))
     
     cursor.execute('''
         INSERT INTO activity_logs (user_id, action_type, description, target_type)
@@ -579,10 +733,20 @@ def register():
 
 @app.route('/api/auth/logout', methods=['POST'])
 def logout():
-    user_id = session.get('user_id')
-    session_token = session.get('session_token')
+    user_id, _ = get_auth_user()
+    if not user_id:
+        user_id = session.get('user_id')
 
-    if user_id and session.get('user_role') == 'student':
+    session_token = None
+    auth_header = request.headers.get('Authorization', '')
+    if auth_header.startswith('Bearer '):
+        session_token = auth_header.split(' ', 1)[1].strip()
+    elif request.args.get('auth_token'):
+        session_token = request.args.get('auth_token')
+    elif session.get('session_token'):
+        session_token = session.get('session_token')
+
+    if user_id or session_token:
         conn = get_db()
         cursor = conn.cursor()
         if session_token:
@@ -591,10 +755,11 @@ def logout():
                 SET is_active = 0, last_heartbeat = CURRENT_TIMESTAMP 
                 WHERE session_token = ?
             ''', (session_token,))
-        cursor.execute('''
-            INSERT INTO activity_logs (user_id, action_type, description, target_type)
-            VALUES (?, 'LOGOUT', 'Déconnexion du site', 'auth')
-        ''', (user_id,))
+        if user_id:
+            cursor.execute('''
+                INSERT INTO activity_logs (user_id, action_type, description, target_type)
+                VALUES (?, 'LOGOUT', 'Déconnexion du site', 'auth')
+            ''', (user_id,))
         conn.commit()
         conn.close()
 
@@ -740,7 +905,7 @@ def create_course():
     classe = (request.form.get('classe') or 'Toutes les classes').strip()
     chapter = (request.form.get('chapter') or '').strip()
     description = (request.form.get('description') or '').strip()
-    content_html = (request.form.get('content_html') or '').strip()
+    content_html = sanitize_course_html(request.form.get('content_html') or '')
 
     if not title or not subject:
         return jsonify({'error': 'Le titre et la matière sont obligatoires'}), 400
@@ -814,14 +979,14 @@ def update_course(course_id):
         classe = (data.get('classe') or 'Toutes les classes').strip()
         chapter = (data.get('chapter') or '').strip()
         description = (data.get('description') or '').strip()
-        content_html = (data.get('content_html') or '').strip()
+        content_html = sanitize_course_html(data.get('content_html') or '')
     else:
         title = (request.form.get('title') or '').strip()
         subject = (request.form.get('subject') or '').strip()
         classe = (request.form.get('classe') or 'Toutes les classes').strip()
         chapter = (request.form.get('chapter') or '').strip()
         description = (request.form.get('description') or '').strip()
-        content_html = (request.form.get('content_html') or '').strip()
+        content_html = sanitize_course_html(request.form.get('content_html') or '')
 
     if not title or not subject:
         return jsonify({'error': 'Titre et matière obligatoires'}), 400
@@ -905,8 +1070,8 @@ def delete_course(course_id):
     # Find files to delete from disk
     files = cursor.execute("SELECT file_path FROM course_files WHERE course_id = ?", (course_id,)).fetchall()
     for f in files:
-        fpath = os.path.join(UPLOADS_DIR, f['file_path'])
-        if os.path.exists(fpath):
+        fpath = _safe_upload_path(f['file_path'])
+        if fpath and os.path.exists(fpath):
             try:
                 os.remove(fpath)
             except Exception:
@@ -925,6 +1090,17 @@ def delete_course(course_id):
 @app.route('/api/courses/<int:course_id>/upload', methods=['POST'])
 @teacher_required
 def upload_file_to_course(course_id):
+    user_id, _ = get_auth_user()
+    is_admin = is_user_admin(user_id)
+
+    conn = get_db()
+    course = conn.execute("SELECT id, author_id FROM courses WHERE id = ?", (course_id,)).fetchone()
+    conn.close()
+    if not course:
+        return jsonify({'error': 'Cours introuvable'}), 404
+    if not is_admin and course['author_id'] != user_id:
+        return jsonify({'error': 'Action non autorisée. Vous ne pouvez modifier que vos propres cours.'}), 403
+
     if 'file' not in request.files:
         return jsonify({'error': 'Aucun fichier transmis'}), 400
 
@@ -964,13 +1140,29 @@ def upload_file_to_course(course_id):
     return jsonify({'success': True, 'file_id': fid, 'file_name': orig_name, 'file_size': fsize})
 
 # --- File Access & Tracking Routes ---
+def _can_access_course_file(cursor, user_id, role, course_classe, author_id):
+    c_classe = (course_classe or '').strip().lower()
+    if role == 'teacher':
+        if is_user_admin(user_id) or author_id == user_id or c_classe == 'toutes les classes':
+            return True
+        assigned = [c.strip().lower() for c in get_teacher_classes(user_id)]
+        return c_classe in assigned
+    if role == 'student':
+        if c_classe == 'toutes les classes':
+            return True
+        u = cursor.execute("SELECT classe FROM users WHERE id = ?", (user_id,)).fetchone()
+        s_classe = (u['classe'] if u and u['classe'] else '').strip().lower()
+        return bool(s_classe and s_classe == c_classe)
+    return False
+
 @app.route('/api/files/<int:file_id>/view')
 @login_required
 def view_file(file_id):
+    user_id, role = get_auth_user()
     conn = get_db()
     cursor = conn.cursor()
     file_record = cursor.execute(
-        "SELECT cf.*, c.title as course_title FROM course_files cf JOIN courses c ON cf.course_id = c.id WHERE cf.id = ?",
+        "SELECT cf.*, c.title as course_title, c.classe as course_classe, c.author_id as author_id FROM course_files cf JOIN courses c ON cf.course_id = c.id WHERE cf.id = ?",
         (file_id,)
     ).fetchone()
 
@@ -978,10 +1170,13 @@ def view_file(file_id):
         conn.close()
         return jsonify({'error': 'Fichier introuvable'}), 404
 
+    if not _can_access_course_file(cursor, user_id, role, file_record['course_classe'], file_record['author_id']):
+        conn.close()
+        return jsonify({'error': 'Accès non autorisé à ce document'}), 403
+
     # Log consultation event if user is student
     consultation_id = None
-    if session.get('user_role') == 'student':
-        user_id = session['user_id']
+    if role == 'student':
         cursor.execute('''
             INSERT INTO file_consultations (user_id, file_id, course_id, file_name, action_type, duration_seconds, started_at)
             VALUES (?, ?, ?, ?, 'VIEW', 0, CURRENT_TIMESTAMP)
@@ -996,7 +1191,9 @@ def view_file(file_id):
 
     conn.close()
 
-    full_path = os.path.join(UPLOADS_DIR, file_record['file_path'])
+    full_path = _safe_upload_path(file_record['file_path'])
+    if not full_path:
+        return jsonify({'error': 'Chemin de fichier invalide'}), 403
     if not os.path.exists(full_path):
         try:
             from blob_sync import download_course_file_from_blob
@@ -1024,8 +1221,8 @@ def view_file(file_id):
         html_content = render_docx(full_path, file_record['file_name'])
         return Response(html_content, mimetype='text/html; charset=utf-8')
 
-    # Images
-    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'):
+    # Images (SVG excluded to prevent inline script execution)
+    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.webp'):
         return send_file(
             full_path,
             mimetype=file_record['mime_type'] or 'image/jpeg',
@@ -1057,21 +1254,22 @@ def view_file(file_id):
         html_content = render_pdf_viewer(raw_pdf_url, file_record['file_name'], download_url)
         return Response(html_content, mimetype='text/html; charset=utf-8')
 
-    # Default inline display
+    # Default safe attachment download for any unhandled extension
     return send_file(
         full_path,
-        mimetype=file_record['mime_type'] or 'application/octet-stream',
-        as_attachment=False,
+        mimetype='application/octet-stream',
+        as_attachment=True,
         download_name=file_record['file_name']
     )
 
 @app.route('/api/files/<int:file_id>/download')
 @login_required
 def download_file(file_id):
+    user_id, role = get_auth_user()
     conn = get_db()
     cursor = conn.cursor()
     file_record = cursor.execute(
-        "SELECT cf.*, c.title as course_title FROM course_files cf JOIN courses c ON cf.course_id = c.id WHERE cf.id = ?",
+        "SELECT cf.*, c.title as course_title, c.classe as course_classe, c.author_id as author_id FROM course_files cf JOIN courses c ON cf.course_id = c.id WHERE cf.id = ?",
         (file_id,)
     ).fetchone()
 
@@ -1079,8 +1277,11 @@ def download_file(file_id):
         conn.close()
         return jsonify({'error': 'Fichier introuvable'}), 404
 
-    if session.get('user_role') == 'student':
-        user_id = session['user_id']
+    if not _can_access_course_file(cursor, user_id, role, file_record['course_classe'], file_record['author_id']):
+        conn.close()
+        return jsonify({'error': 'Accès non autorisé à ce document'}), 403
+
+    if role == 'student':
         cursor.execute('''
             INSERT INTO file_consultations (user_id, file_id, course_id, file_name, action_type, duration_seconds, started_at)
             VALUES (?, ?, ?, ?, 'DOWNLOAD', 0, CURRENT_TIMESTAMP)
@@ -1094,7 +1295,9 @@ def download_file(file_id):
 
     conn.close()
 
-    full_path = os.path.join(UPLOADS_DIR, file_record['file_path'])
+    full_path = _safe_upload_path(file_record['file_path'])
+    if not full_path:
+        return jsonify({'error': 'Chemin de fichier invalide'}), 403
     if not os.path.exists(full_path):
         try:
             from blob_sync import download_course_file_from_blob
@@ -1913,6 +2116,7 @@ def delete_class(class_id):
 @app.route('/api/teacher/classes/<int:class_id>/students', methods=['GET'])
 @teacher_required
 def get_class_students(class_id):
+    user_id, _ = get_auth_user()
     conn = get_db()
     cursor = conn.cursor()
 
@@ -1922,6 +2126,11 @@ def get_class_students(class_id):
         return jsonify({'error': 'Classe introuvable'}), 404
 
     cname = cls['name']
+    if not is_user_admin(user_id):
+        assigned = [c.strip().lower() for c in get_teacher_classes(user_id)]
+        if cname.strip().lower() not in assigned:
+            conn.close()
+            return jsonify({'error': "Vous n'êtes pas assigné(e) à cette classe."}), 403
     students = cursor.execute('''
         SELECT 
             u.id, u.username, u.full_name, u.email, u.classe, u.created_at, u.last_active_at,
@@ -1960,6 +2169,7 @@ def get_student_dossier(student_id):
     - Complete chronological timeline of actions
     - Login sessions breakdown
     """
+    user_id, _ = get_auth_user()
     conn = get_db()
     cursor = conn.cursor()
 
@@ -1972,6 +2182,12 @@ def get_student_dossier(student_id):
     if not student:
         conn.close()
         return jsonify({'error': 'Élève introuvable'}), 404
+
+    if not is_user_admin(user_id):
+        assigned = [c.strip().lower() for c in get_teacher_classes(user_id)]
+        if (student['classe'] or '').strip().lower() not in assigned:
+            conn.close()
+            return jsonify({'error': "Cet élève n'appartient pas à l'une de vos classes assignées."}), 403
 
     # Summary metrics
     total_time = cursor.execute(
@@ -2035,7 +2251,7 @@ def get_student_dossier(student_id):
     })
 
 @app.route('/api/teacher/students/import-excel', methods=['POST'])
-@teacher_required
+@admin_required
 def import_excel_endpoint():
     if 'file' not in request.files:
         return jsonify({'error': 'Aucun fichier Excel transmis'}), 400
@@ -2103,17 +2319,24 @@ def import_excel_endpoint():
     except Exception as e:
         if os.path.exists(temp_path):
             os.remove(temp_path)
-        return jsonify({'error': f"Erreur lors de la lecture du fichier Excel : {str(e)}"}), 500
+        print("[ImportExcel Error]", e)
+        return jsonify({'error': "Erreur lors de la lecture du fichier Excel. Vérifiez le format du fichier."}), 500
 
 @app.route('/api/teacher/students', methods=['POST'])
 @teacher_required
 def create_student():
+    user_id, _ = get_auth_user()
     data = request.get_json() or {}
     raw_username = (data.get('username') or '').strip().lower()
     password = data.get('password') or 'eleve123'
     full_name = (data.get('full_name') or '').strip()
     email = (data.get('email') or '').strip()
     classe = (data.get('classe') or '2 IT').strip()
+
+    if not is_user_admin(user_id):
+        assigned = [c.strip().lower() for c in get_teacher_classes(user_id)]
+        if classe.lower() not in assigned:
+            return jsonify({'error': "Vous ne pouvez inscrire un élève que dans vos classes assignées."}), 403
 
     if not raw_username or not full_name:
         return jsonify({'error': 'Nom complet et identifiant obligatoires'}), 400
@@ -2159,15 +2382,27 @@ def create_student():
 @app.route('/api/teacher/students/<int:student_id>/reset-password', methods=['POST'])
 @teacher_required
 def reset_student_password(student_id):
+    user_id, _ = get_auth_user()
     data = request.get_json() or {}
     new_password = data.get('new_password') or 'eleve123'
 
     conn = get_db()
     cursor = conn.cursor()
+    student = cursor.execute("SELECT id, classe FROM users WHERE id = ? AND role = 'student'", (student_id,)).fetchone()
+    if not student:
+        conn.close()
+        return jsonify({'error': 'Élève introuvable'}), 404
+    if not is_user_admin(user_id):
+        assigned = [c.strip().lower() for c in get_teacher_classes(user_id)]
+        if (student['classe'] or '').strip().lower() not in assigned:
+            conn.close()
+            return jsonify({'error': "Cet élève n'appartient pas à l'une de vos classes assignées."}), 403
+
     cursor.execute(
         "UPDATE users SET password_hash = ? WHERE id = ? AND role = 'student'",
         (generate_password_hash(new_password), student_id)
     )
+    cursor.execute("UPDATE student_sessions SET is_active = 0 WHERE user_id = ?", (student_id,))
     conn.commit()
     conn.close()
 
@@ -2176,7 +2411,7 @@ def reset_student_password(student_id):
     return jsonify({'success': True, 'message': f"Mot de passe réinitialisé à '{new_password}'."})
 
 @app.route('/api/teacher/students/<int:student_id>', methods=['DELETE'])
-@teacher_required
+@admin_required
 def delete_student(student_id):
     conn = get_db()
     cursor = conn.cursor()
@@ -2189,7 +2424,7 @@ def delete_student(student_id):
     return jsonify({'success': True, 'message': 'Compte élève supprimé avec succès'})
 
 @app.route('/api/teacher/students/clear-all', methods=['POST'])
-@teacher_required
+@admin_required
 def clear_all_students():
     conn = get_db()
     cursor = conn.cursor()
@@ -2206,8 +2441,18 @@ def clear_all_students():
 @app.route('/api/teacher/students/<int:student_id>/remove-from-class', methods=['POST'])
 @teacher_required
 def remove_student_from_class(student_id):
+    user_id, _ = get_auth_user()
     conn = get_db()
     cursor = conn.cursor()
+    student = cursor.execute("SELECT id, classe FROM users WHERE id = ? AND role = 'student'", (student_id,)).fetchone()
+    if not student:
+        conn.close()
+        return jsonify({'error': 'Élève introuvable'}), 404
+    if not is_user_admin(user_id):
+        assigned = [c.strip().lower() for c in get_teacher_classes(user_id)]
+        if (student['classe'] or '').strip().lower() not in assigned:
+            conn.close()
+            return jsonify({'error': "Cet élève n'appartient pas à l'une de vos classes assignées."}), 403
     cursor.execute("UPDATE users SET classe = 'Sans classe' WHERE id = ? AND role = 'student'", (student_id,))
     conn.commit()
     conn.close()
@@ -2216,7 +2461,7 @@ def remove_student_from_class(student_id):
     return jsonify({'success': True, 'message': "L'élève a été retiré de la classe avec succès."})
 
 @app.route('/api/teacher/students/<int:student_id>/change-class', methods=['POST'])
-@teacher_required
+@admin_required
 def change_student_class(student_id):
     data = request.get_json(silent=True) or {}
     new_class = (data.get('classe') or 'Sans classe').strip()
@@ -2229,7 +2474,7 @@ def change_student_class(student_id):
     return jsonify({'success': True, 'message': f"L'élève a été affecté à la classe '{new_class}' avec succès."})
 
 @app.route('/api/teacher/export/word')
-@teacher_required
+@admin_required
 def export_word():
     docx_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Liste_Eleves_Mots_de_Passe_Prof_Msalbi.docx')
     try:
@@ -2248,22 +2493,44 @@ def export_word():
 @teacher_required
 def export_csv_report():
     """Generates an instant downloadable CSV report of all students and their study time"""
+    user_id, _ = get_auth_user()
+    is_admin = is_user_admin(user_id)
     conn = get_db()
     cursor = conn.cursor()
 
-    students = cursor.execute('''
-        SELECT 
-            u.id, u.full_name, u.username, u.email, u.classe, u.created_at, u.last_active_at,
-            COALESCE(SUM(s.duration_seconds), 0) AS total_seconds,
-            COUNT(DISTINCT s.id) AS total_sessions,
-            (SELECT COUNT(*) FROM file_consultations fc WHERE fc.user_id = u.id AND fc.action_type = 'VIEW') AS views_count,
-            (SELECT COUNT(*) FROM file_consultations fc WHERE fc.user_id = u.id AND fc.action_type = 'DOWNLOAD') AS downloads_count
-        FROM users u
-        LEFT JOIN student_sessions s ON u.id = s.user_id
-        WHERE u.role = 'student'
-        GROUP BY u.id
-        ORDER BY total_seconds DESC
-    ''').fetchall()
+    if is_admin:
+        students = cursor.execute('''
+            SELECT 
+                u.id, u.full_name, u.username, u.email, u.classe, u.created_at, u.last_active_at,
+                COALESCE(SUM(s.duration_seconds), 0) AS total_seconds,
+                COUNT(DISTINCT s.id) AS total_sessions,
+                (SELECT COUNT(*) FROM file_consultations fc WHERE fc.user_id = u.id AND fc.action_type = 'VIEW') AS views_count,
+                (SELECT COUNT(*) FROM file_consultations fc WHERE fc.user_id = u.id AND fc.action_type = 'DOWNLOAD') AS downloads_count
+            FROM users u
+            LEFT JOIN student_sessions s ON u.id = s.user_id
+            WHERE u.role = 'student'
+            GROUP BY u.id
+            ORDER BY total_seconds DESC
+        ''').fetchall()
+    else:
+        assigned = get_teacher_classes(user_id)
+        if assigned:
+            placeholders = ','.join(['?'] * len(assigned))
+            students = cursor.execute(f'''
+                SELECT 
+                    u.id, u.full_name, u.username, u.email, u.classe, u.created_at, u.last_active_at,
+                    COALESCE(SUM(s.duration_seconds), 0) AS total_seconds,
+                    COUNT(DISTINCT s.id) AS total_sessions,
+                    (SELECT COUNT(*) FROM file_consultations fc WHERE fc.user_id = u.id AND fc.action_type = 'VIEW') AS views_count,
+                    (SELECT COUNT(*) FROM file_consultations fc WHERE fc.user_id = u.id AND fc.action_type = 'DOWNLOAD') AS downloads_count
+                FROM users u
+                LEFT JOIN student_sessions s ON u.id = s.user_id
+                WHERE u.role = 'student' AND u.classe IN ({placeholders})
+                GROUP BY u.id
+                ORDER BY total_seconds DESC
+            ''', assigned).fetchall()
+        else:
+            students = []
 
     conn.close()
 
@@ -2274,7 +2541,7 @@ def export_csv_report():
         mins = secs // 60
         formatted = f"{mins // 60}h {mins % 60}min" if mins >= 60 else f"{mins} min"
         csv_rows.append(
-            f"{s['username']};{s['full_name']};{s['email'] or ''};{s['classe']};{mins};{formatted};{s['total_sessions']};{s['views_count']};{s['downloads_count']};{s['last_active_at'] or 'Jamais'}"
+            f"{_csv_safe(s['username'])};{_csv_safe(s['full_name'])};{_csv_safe(s['email'] or '')};{_csv_safe(s['classe'])};{mins};{formatted};{s['total_sessions']};{s['views_count']};{s['downloads_count']};{s['last_active_at'] or 'Jamais'}"
         )
 
     csv_data = "\n".join(csv_rows)
@@ -2741,6 +3008,7 @@ def get_message_thread():
 
     messages = []
     thread_info = {}
+    should_notify_mutation = False
 
     if target_type == 'class_broadcast':
         if not target_class:
@@ -2787,7 +3055,7 @@ def get_message_thread():
         for r in rows:
             m = dict(r)
             m['is_mine'] = (m['sender_id'] == user_id)
-            m['can_delete'] = (m['sender_id'] == user_id) or is_admin or (role == 'teacher')
+            m['can_delete'] = (m['sender_id'] == user_id) or is_admin
             messages.append(m)
 
         # Marquer comme lus les messages de cette diffusion pour l'utilisateur
@@ -2803,6 +3071,7 @@ def get_message_thread():
             read_params.append(teacher_id)
 
         cursor.execute(read_query, read_params)
+        should_notify_mutation = (cursor.rowcount or 0) > 0
         conn.commit()
 
     else:
@@ -2815,6 +3084,30 @@ def get_message_thread():
         if not other_user:
             conn.close()
             return jsonify({'error': 'Destinataire introuvable'}), 404
+
+        if role == 'student':
+            me_row = cursor.execute("SELECT classe FROM users WHERE id = ?", (user_id,)).fetchone()
+            my_classe = (me_row['classe'] if me_row and me_row['classe'] else '').strip().lower()
+            if other_user['role'] == 'student':
+                if my_classe != (other_user['classe'] or '').strip().lower():
+                    conn.close()
+                    return jsonify({'error': "Vous pouvez uniquement consulter vos échanges avec des élèves de votre classe."}), 403
+            elif other_user['role'] == 'teacher' and not is_user_admin(with_user_id):
+                t_classes = [c.strip().lower() for c in get_teacher_classes(with_user_id)]
+                if my_classe not in t_classes:
+                    conn.close()
+                    return jsonify({'error': "Cet enseignant n'est pas assigné à votre classe."}), 403
+        elif role == 'teacher' and not is_admin and other_user['role'] == 'student':
+            assigned = [c.strip().lower() for c in get_teacher_classes(user_id)]
+            other_classe = (other_user['classe'] or '').strip().lower()
+            if other_classe not in assigned:
+                has_hist = cursor.execute(
+                    "SELECT 1 FROM messages WHERE message_type = 'direct' AND ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)) LIMIT 1",
+                    (user_id, with_user_id, with_user_id, user_id)
+                ).fetchone()
+                if not has_hist:
+                    conn.close()
+                    return jsonify({'error': "Cet élève n'appartient pas à l'une de vos classes assignées."}), 403
 
         thread_info = {
             'type': 'direct',
@@ -2838,7 +3131,7 @@ def get_message_thread():
         for r in rows:
             m = dict(r)
             m['is_mine'] = (m['sender_id'] == user_id)
-            m['can_delete'] = (m['sender_id'] == user_id) or is_admin or (role == 'teacher')
+            m['can_delete'] = (m['sender_id'] == user_id) or is_admin or (role == 'teacher' and m['receiver_id'] == user_id)
             messages.append(m)
 
         # Marquer les messages reçus de cet utilisateur comme lus
@@ -2846,9 +3139,12 @@ def get_message_thread():
             UPDATE messages SET is_read = 1 
             WHERE receiver_id = ? AND sender_id = ? AND is_read = 0
         ''', (user_id, with_user_id))
+        should_notify_mutation = (cursor.rowcount or 0) > 0
         conn.commit()
 
     conn.close()
+    if should_notify_mutation:
+        notify_db_mutation()
     return jsonify({
         'thread': thread_info,
         'messages': messages
@@ -2859,6 +3155,14 @@ def get_message_thread():
 @login_required
 def send_message():
     user_id, role = get_auth_user()
+    ok_msg, retry_msg = _rate_limit_check('msg_send', str(user_id), 30, 60)
+    if not ok_msg:
+        resp = jsonify({'error': 'Vous envoyez des messages trop rapidement. Patientez quelques secondes.'})
+        resp.status_code = 429
+        resp.headers['Retry-After'] = str(retry_msg)
+        return resp
+    _rate_limit_record('msg_send', str(user_id), 60)
+
     if request.is_json:
         data = request.get_json(silent=True) or {}
         content = (data.get('content') or '').strip()
@@ -3073,7 +3377,9 @@ def view_message_file(message_id):
     if not allowed:
         return jsonify({'error': 'Accès non autorisé à cette pièce jointe'}), 403
 
-    full_path = os.path.join(UPLOADS_DIR, msg['file_path'])
+    full_path = _safe_upload_path(msg['file_path'])
+    if not full_path:
+        return jsonify({'error': 'Chemin de fichier invalide'}), 403
     if not os.path.exists(full_path):
         try:
             from blob_sync import download_message_file_from_blob
@@ -3109,8 +3415,8 @@ def view_message_file(message_id):
         html_content = render_docx(full_path, msg['file_name'])
         return Response(html_content, mimetype='text/html; charset=utf-8')
 
-    # Images: raw for inline thumbnails (?raw=1), interactive zoom/rotate viewer otherwise
-    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp'):
+    # Images: raw for inline thumbnails (?raw=1), interactive zoom/rotate viewer otherwise (SVG excluded)
+    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'):
         if request.args.get('raw') == '1':
             return send_file(
                 full_path,
@@ -3167,12 +3473,12 @@ def view_message_file(message_id):
         html_content = render_pdf_viewer(raw_file_url, msg['file_name'], download_url)
         return Response(html_content, mimetype='text/html; charset=utf-8')
 
-    # Default inline display
+    # Default safe attachment download for any unhandled extension
     return send_file(
         full_path,
-        mimetype=msg['mime_type'] or 'application/octet-stream',
-        as_attachment=False,
-        download_name=msg['file_name']
+        mimetype='application/octet-stream',
+        as_attachment=True,
+        download_name=msg['file_name'] or 'piece_jointe'
     )
 
 
@@ -3212,7 +3518,9 @@ def download_message_file(message_id):
     if not allowed:
         return jsonify({'error': 'Accès non autorisé à cette pièce jointe'}), 403
 
-    full_path = os.path.join(UPLOADS_DIR, msg['file_path'])
+    full_path = _safe_upload_path(msg['file_path'])
+    if not full_path:
+        return jsonify({'error': 'Chemin de fichier invalide'}), 403
     if not os.path.exists(full_path):
         try:
             from blob_sync import download_message_file_from_blob
@@ -3256,7 +3564,7 @@ def delete_message(message_id):
         return jsonify({'error': 'Message introuvable'}), 404
 
     is_admin = is_user_admin(user_id)
-    can_delete = (msg['sender_id'] == user_id) or is_admin or (role == 'teacher')
+    can_delete = (msg['sender_id'] == user_id) or is_admin or (role == 'teacher' and msg['receiver_id'] == user_id)
     if not can_delete:
         conn.close()
         return jsonify({'error': "Vous n'êtes pas autorisé(e) à supprimer ce message."}), 403
@@ -3264,8 +3572,8 @@ def delete_message(message_id):
     # Supprimer le fichier physique associé si existant
     if msg['file_path']:
         try:
-            full_path = os.path.join(UPLOADS_DIR, msg['file_path'])
-            if os.path.exists(full_path):
+            full_path = _safe_upload_path(msg['file_path'])
+            if full_path and os.path.exists(full_path):
                 os.remove(full_path)
         except Exception as e:
             print(f"[delete_message] Erreur suppression fichier: {e}")

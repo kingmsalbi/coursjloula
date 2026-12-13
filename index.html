@@ -9,27 +9,28 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="/static/css/custom.css?v=20261111_0045">
+    <link rel="stylesheet" href="/static/css/custom.css?v=20261213">
     <!-- App Favicon & Icon -->
     <link rel="icon" type="image/png" href="/static/app_icon.png">
     <link rel="apple-touch-icon" href="/static/app_icon.png">
 </head>
-<body class="h-full flex flex-col text-slate-800 antialiased selection:bg-blue-600 selection:text-white">
+<body class="h-full flex flex-col text-slate-800 antialiased auth-canvas selection:bg-[#0F2942] selection:text-white">
 
     <!-- TOP NAVIGATION BAR -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs relative">
+    <header class="glass-header border-b border-slate-200/90 sticky top-0 z-30 shadow-xs relative">
+        <div class="site-top-bar w-full"></div>
         <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-14 sm:h-16">
                 
                 <!-- Brand / Logo -->
-                <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                    <img src="/static/app_icon.png" alt="Logo" class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl shadow-md shadow-blue-500/20 object-cover border border-white/20 shrink-0">
+                <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                    <img src="/static/app_icon.png" alt="Logo" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl shadow-sm object-cover border border-slate-200 shrink-0">
                     <div class="min-w-0">
                         <div class="flex items-center gap-1.5 sm:gap-2">
-                            <span class="font-extrabold text-slate-900 tracking-tight text-sm sm:text-lg brand-font truncate">Espace Lycée Ain Jaloula</span>
-                            <span class="text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 uppercase tracking-wider hidden sm:inline">Prof. Msalbi</span>
+                            <span class="font-extrabold text-[#0F2942] tracking-tight text-sm sm:text-lg brand-font truncate">Espace Lycée Ain Jaloula</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-[#0F2942] border border-slate-200 hidden sm:inline">Prof. Msalbi</span>
                         </div>
-                        <p class="text-[11px] text-slate-500 hidden md:block">Plateforme personnelle de partage de cours & messagerie</p>
+                        <p class="text-[11px] text-slate-500 hidden md:block">Portail pédagogique · Cours, Quiz & Messagerie</p>
                     </div>
                 </div>
 
@@ -212,109 +213,165 @@
         <!-- ========================================== -->
         <!-- 1. AUTHENTICATION VIEW (LOGIN & REGISTER) -->
         <!-- ========================================== -->
-        <section id="authView" class="py-6 sm:py-12">
-            <div class="max-w-md mx-auto">
-                
-                <!-- Welcome Title -->
-                <div class="text-center mb-6">
-                    <div class="inline-flex p-3 rounded-2xl bg-blue-100 text-blue-700 mb-3 shadow-inner">
-                        <span class="text-3xl">📖</span>
-                    </div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Espace Lycée Ain Jaloula</h1>
-                    <p class="text-sm text-slate-600 mt-2">Authentification obligatoire pour accéder aux cours et aux fiches d'exercices.</p>
-                </div>
+        <section id="authView" class="py-4 sm:py-10">
+            <div class="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
 
-                <!-- Android App Download Top Banner (Prominent on Login) -->
-                <div class="mb-5 p-4 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white shadow-lg shadow-blue-500/25 flex items-center justify-between gap-3 transform hover:scale-[1.01] transition-all">
-                    <div class="flex items-center gap-3 text-left">
-                        <img src="/static/app_icon.png" alt="App Icon" class="w-12 h-12 rounded-xl shadow-md object-cover border border-white/20 shrink-0">
-                        <div>
-                            <div class="font-extrabold text-sm leading-tight">Application Android</div>
-                            <div class="text-[11px] text-blue-100 mt-0.5">Accès direct • Empreinte biométrique</div>
+                <!-- Left Showcase & Android App Panel -->
+                <div class="lg:col-span-6 order-2 lg:order-1 hero-atelier rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col justify-between gap-6 border border-slate-800/40">
+                    <div class="space-y-5">
+                        <div class="flex items-center gap-3.5">
+                            <img src="/static/app_icon.png" alt="Lycée Ain Jaloula" class="w-14 h-14 rounded-2xl object-cover border-2 border-white/20 shadow-lg shrink-0">
+                            <div>
+                                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold text-blue-100 mb-1">
+                                    <span>🏛️</span> Lycée Ain Jaloula
+                                </div>
+                                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">Espace Pédagogique Numérique</h1>
+                            </div>
+                        </div>
+
+                        <p class="text-sm text-blue-100/90 leading-relaxed max-w-md">
+                            Retrouvez l'ensemble de vos supports de cours, exercices interactifs et échanges avec vos enseignants dans un environnement sécurisé.
+                        </p>
+
+                        <div class="space-y-3 pt-1">
+                            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/8 border border-white/10">
+                                <span class="text-lg shrink-0">📚</span>
+                                <div>
+                                    <div class="text-xs font-bold text-white">Cours & Fiches structurés</div>
+                                    <div class="text-[11px] text-blue-100/80">Lecture directe optimisée sur smartphone et téléchargement rapide.</div>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/8 border border-white/10">
+                                <span class="text-lg shrink-0">💬</span>
+                                <div>
+                                    <div class="text-xs font-bold text-white">Messagerie pédagogique directe</div>
+                                    <div class="text-[11px] text-blue-100/80">Annonces de classe, questions privées, pièces jointes et vocaux.</div>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/8 border border-white/10">
+                                <span class="text-lg shrink-0">📝</span>
+                                <div>
+                                    <div class="text-xs font-bold text-white">Quiz & QCM auto-corrigés</div>
+                                    <div class="text-[11px] text-blue-100/80">Entraînement interactif avec correction immédiate.</div>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <a href="https://hrxceonzdtpcluwnitpk.supabase.co/storage/v1/object/public/partage-cours/Espace_Pedagogique_Msalbi.apk" download="Espace_Pedagogique_Msalbi.apk" 
-                       class="px-4 py-2 rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0 hover:scale-105 active:scale-95">
-                        <span>⬇️</span> Télécharger
-                    </a>
+
+                    <!-- Android App Download Card -->
+                    <div class="p-4 rounded-2xl bg-white/12 border border-white/20 backdrop-blur-sm flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <img src="/static/app_icon.png" alt="App Icon" class="w-11 h-11 rounded-xl shadow-md object-cover border border-white/25 shrink-0">
+                            <div class="min-w-0">
+                                <div class="font-bold text-sm leading-tight text-white">Application Android</div>
+                                <div class="text-[11px] text-blue-100/90 truncate mt-0.5">Accès direct · Empreinte biométrique</div>
+                            </div>
+                        </div>
+                        <a href="https://hrxceonzdtpcluwnitpk.supabase.co/storage/v1/object/public/partage-cours/Espace_Pedagogique_Msalbi.apk" download="Espace_Pedagogique_Msalbi.apk" 
+                           class="px-3.5 py-2 rounded-xl bg-white text-[#0F2942] hover:bg-blue-50 font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0">
+                            <span>⬇️</span> Télécharger
+                        </a>
+                    </div>
                 </div>
 
-                <!-- Auth Card -->
-                <div class="bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-200/80 p-6 sm:p-8">
-                    
-                    <div class="text-center mb-6 pb-4 border-b border-slate-100">
-                        <h2 class="text-lg font-bold text-slate-800">Espace de Connexion Sécurisé</h2>
-                        <p class="text-xs text-slate-500 mt-1">L'accès est réservé aux élèves enregistrés par le Professeur Msalbi.</p>
-                    </div>
+                <!-- Right Login Card -->
+                <div class="lg:col-span-6 order-1 lg:order-2 flex flex-col justify-center">
+                    <div class="card-elevated rounded-3xl p-6 sm:p-8">
 
-                    <!-- LOGIN FORM -->
-                    <div id="loginFormContainer">
-                        <div id="loginError" class="hidden mb-4 p-3 rounded-xl bg-red-50 text-red-600 text-xs border border-red-200"></div>
+                        <div class="mb-6 pb-4 border-b border-slate-100">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <h2 class="text-xl font-extrabold text-[#0F2942] tracking-tight">Connexion à votre espace</h2>
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#0D7A5F] border border-emerald-200 text-[11px] font-bold">
+                                    🔒 Sécurisé
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-500">Sélectionnez votre classe (ou l'espace enseignants) puis saisissez votre mot de passe.</p>
+                        </div>
 
-                        <form id="loginForm" class="space-y-4" onsubmit="event.preventDefault(); app.handleLogin();">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Classe / Profil *</label>
-                                <div class="relative">
-                                    <select id="loginClasse" required onchange="app.onClasseChanged(this.value)"
-                                            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold text-slate-800 bg-slate-50 transition-all cursor-pointer">
-                                        <option value="1s1">🎓 Classe : 1s1</option>
-                                        <option value="1s2">🎓 Classe : 1s2</option>
-                                        <option value="1s3">🎓 Classe : 1s3</option>
-                                        <option value="2 IT">🎓 Classe : 2 IT</option>
-                                        <option value="2 ECO">🎓 Classe : 2 ECO</option>
-                                        <option value="2 Lettre">🎓 Classe : 2 Lettre</option>
-                                        <option value="2 science">🎓 Classe : 2 science</option>
-                                        <option value="3eco">🎓 Classe : 3eco</option>
-                                        <option value="3 science">🎓 Classe : 3 science</option>
-                                        <option value="4 science">🎓 Classe : 4 science</option>
-                                        <option value="4eco">🎓 Classe : 4eco</option>
-                                        <option value="teacher">👨‍🏫 Espace Enseignants</option>
+                        <!-- LOGIN FORM -->
+                        <div id="loginFormContainer">
+                            <div id="loginError" class="hidden mb-4 p-3 rounded-xl bg-red-50 text-red-700 text-xs font-medium border border-red-200"></div>
+
+                            <form id="loginForm" class="space-y-4" onsubmit="event.preventDefault(); app.handleLogin();">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Classe ou profil *</label>
+                                    <div class="relative">
+                                        <select id="loginClasse" required onchange="app.onClasseChanged(this.value)"
+                                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 font-semibold text-slate-800 bg-slate-50 transition-all cursor-pointer">
+                                            <option value="1s1">🎓 Classe : 1s1</option>
+                                            <option value="1s2">🎓 Classe : 1s2</option>
+                                            <option value="1s3">🎓 Classe : 1s3</option>
+                                            <option value="2 IT">🎓 Classe : 2 IT</option>
+                                            <option value="2 ECO">🎓 Classe : 2 ECO</option>
+                                            <option value="2 Lettre">🎓 Classe : 2 Lettre</option>
+                                            <option value="2 science">🎓 Classe : 2 science</option>
+                                            <option value="3eco">🎓 Classe : 3eco</option>
+                                            <option value="3 science">🎓 Classe : 3 science</option>
+                                            <option value="4 science">🎓 Classe : 4 science</option>
+                                            <option value="4eco">🎓 Classe : 4eco</option>
+                                            <option value="teacher">👨‍🏫 Espace Enseignants</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- Student Selection Dropdown (Active when a class is selected) -->
+                                <div id="loginStudentSelectContainer">
+                                    <div class="flex items-center justify-between mb-1.5">
+                                        <label class="block text-xs font-semibold text-slate-700" id="loginSelectLabel">Votre nom complet *</label>
+                                        <button type="button" onclick="app.toggleManualLoginInput(true)" id="toggleManualLoginBtn" class="text-[11px] text-[#1D5FD1] hover:underline font-semibold">
+                                            Saisie manuelle
+                                        </button>
+                                    </div>
+                                    <select id="loginStudentSelect" onchange="app.onStudentSelected(this.value)" 
+                                            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 font-semibold text-slate-800 bg-white transition-all cursor-pointer">
+                                        <option value="">-- Choisissez votre nom dans la liste --</option>
                                     </select>
                                 </div>
-                            </div>
 
-                            <!-- Student Selection Dropdown (Active when a class is selected) -->
-                            <div id="loginStudentSelectContainer">
-                                <div class="flex items-center justify-between mb-1">
-                                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider" id="loginSelectLabel">Sélectionnez votre Nom (Élève) *</label>
-                                    <button type="button" onclick="app.toggleManualLoginInput(true)" id="toggleManualLoginBtn" class="text-[11px] text-blue-600 hover:underline font-semibold">
-                                        Saisie manuelle
-                                    </button>
+                                <!-- Manual Username Input (Active for Teacher or when student clicks Saisie manuelle) -->
+                                <div id="loginUsernameInputContainer" class="hidden">
+                                    <div class="flex items-center justify-between mb-1.5">
+                                        <label class="block text-xs font-semibold text-slate-700" id="loginUsernameLabel">Identifiant de connexion *</label>
+                                        <button type="button" onclick="app.toggleManualLoginInput(false)" id="toggleListLoginBtn" class="text-[11px] text-[#1D5FD1] hover:underline font-semibold">
+                                            Choisir dans la liste
+                                        </button>
+                                    </div>
+                                    <input type="text" id="loginUsername" required autocomplete="username" placeholder="Ex: msalbi ou adam.hamdi" 
+                                           class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition-all">
                                 </div>
-                                <select id="loginStudentSelect" onchange="app.onStudentSelected(this.value)" 
-                                        class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold text-slate-800 bg-white transition-all cursor-pointer">
-                                    <option value="">-- Choisissez votre nom dans la liste --</option>
-                                </select>
-                            </div>
 
-                            <!-- Manual Username Input (Active for Teacher or when student clicks Saisie manuelle) -->
-                            <div id="loginUsernameInputContainer" class="hidden">
-                                <div class="flex items-center justify-between mb-1">
-                                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider" id="loginUsernameLabel">Identifiant de connexion *</label>
-                                    <button type="button" onclick="app.toggleManualLoginInput(false)" id="toggleListLoginBtn" class="text-[11px] text-blue-600 hover:underline font-semibold">
-                                        Choisir dans la liste
-                                    </button>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Mot de passe</label>
+                                    <div class="relative">
+                                        <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••" 
+                                               class="w-full px-3.5 py-2.5 pr-11 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition-all">
+                                        <button type="button" id="toggleLoginPwdBtn" onclick="app.toggleLoginPasswordVisibility()"
+                                                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors text-sm"
+                                                title="Afficher le mot de passe" aria-label="Afficher le mot de passe">
+                                            👁️
+                                        </button>
+                                    </div>
                                 </div>
-                                <input type="text" id="loginUsername" required autocomplete="username" placeholder="Ex: msalbi ou adam.hamdi" 
-                                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+
+                                <div class="flex items-center justify-between text-xs py-0.5">
+                                    <label class="flex items-center gap-2 cursor-pointer select-none text-slate-700 hover:text-slate-900">
+                                        <input type="checkbox" id="loginRememberMe" class="w-4 h-4 rounded text-[#1D5FD1] border-slate-300 focus:ring-blue-600">
+                                        <span class="font-medium">Se souvenir de moi</span>
+                                    </label>
+                                </div>
+
+                                <button type="submit" class="w-full py-3 rounded-xl bg-[#0F2942] hover:bg-[#173B5E] text-white font-bold text-sm shadow-md shadow-slate-900/15 transition-all">
+                                    Se connecter à l'espace de cours
+                                </button>
+                            </form>
+
+                            <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                                <span>Accès réservé aux membres inscrits</span>
+                                <span>🛡️ Protection anti-intrusion active</span>
                             </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Mot de passe</label>
-                                <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••" 
-                                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
-                            </div>
-                            <div class="flex items-center justify-between text-xs py-0.5">
-                                <label class="flex items-center gap-2 cursor-pointer select-none text-slate-700 hover:text-slate-900">
-                                    <input type="checkbox" id="loginRememberMe" class="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500">
-                                    <span class="font-medium">Se souvenir de moi</span>
-                                </label>
-                            </div>
-                            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 transition-all hover:scale-[1.01]">
-                                Se connecter à l'espace de cours
-                            </button>
-                        </form>
+                        </div>
+
                     </div>
-
                 </div>
 
             </div>
@@ -326,18 +383,18 @@
         <section id="studentCoursesView" class="hidden space-y-6">
             
             <!-- Student Welcome Banner -->
-            <div class="rounded-3xl bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 text-white p-6 sm:p-8 shadow-lg shadow-blue-500/10">
+            <div class="hero-atelier rounded-3xl text-white p-6 sm:p-8 shadow-lg border border-slate-800/30">
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div>
-                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-medium mb-2">
-                            <span>🎓</span> Espace Élève • <span id="studentGreetingClass" class="font-bold">Terminale S</span>
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-medium mb-2 border border-white/15">
+                            <span>🎓</span> Espace Élève · <span id="studentGreetingClass" class="font-bold">Terminale S</span>
                         </div>
                         <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Bonjour, <span id="studentGreetingName">Élève</span> 👋</h2>
                         <p class="text-blue-100 text-sm mt-1 max-w-xl">
                             Consultez et téléchargez vos supports de cours, fiches de révision et exercices. Échangez en direct avec votre professeur via la messagerie.
                         </p>
                     </div>
-                    <button type="button" onclick="quizManager.openHub()" class="px-4 py-2.5 rounded-2xl bg-white text-indigo-700 hover:bg-indigo-50 font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="quizManager.openHub()" class="px-4 py-2.5 rounded-2xl bg-white text-[#0F2942] hover:bg-blue-50 font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 shrink-0">
                         <span>📝</span> Quiz & QCM
                     </button>
                 </div>
@@ -411,36 +468,36 @@
             <!-- 5 KPI Cards -->
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                 
-                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-                    <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Élèves Inscrits</div>
-                    <div class="text-2xl font-black text-slate-900 mt-1" id="kpiTotalStudents">0</div>
-                    <div class="text-[11px] text-blue-600 font-medium mt-1">Comptes actifs</div>
+                <div class="kpi-card kpi-accent-navy p-4">
+                    <div class="text-xs font-semibold text-slate-500">Élèves inscrits</div>
+                    <div class="text-2xl font-black text-[#0F2942] mt-1 tabular-nums" id="kpiTotalStudents">0</div>
+                    <div class="text-[11px] text-[#1D5FD1] font-medium mt-1">Comptes actifs</div>
                 </div>
 
-                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-                    <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Temps Total Étudié</div>
-                    <div class="text-2xl font-black text-blue-700 mt-1" id="kpiTotalTime">0h</div>
+                <div class="kpi-card kpi-accent-blue p-4">
+                    <div class="text-xs font-semibold text-slate-500">Temps total étudié</div>
+                    <div class="text-2xl font-black text-[#1D5FD1] mt-1 tabular-nums" id="kpiTotalTime">0h</div>
                     <div class="text-[11px] text-slate-500 mt-1">Présence active cumulée</div>
                 </div>
 
-                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-                    <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Fichiers Consultés</div>
-                    <div class="text-2xl font-black text-indigo-700 mt-1" id="kpiTotalConsultations">0</div>
+                <div class="kpi-card kpi-accent-indigo p-4">
+                    <div class="text-xs font-semibold text-slate-500">Fichiers consultés</div>
+                    <div class="text-2xl font-black text-indigo-700 mt-1 tabular-nums" id="kpiTotalConsultations">0</div>
                     <div class="text-[11px] text-indigo-500 mt-1">Lectures en ligne</div>
                 </div>
 
-                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-                    <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Téléchargements</div>
-                    <div class="text-2xl font-black text-amber-700 mt-1" id="kpiTotalDownloads">0</div>
+                <div class="kpi-card kpi-accent-amber p-4">
+                    <div class="text-xs font-semibold text-slate-500">Téléchargements</div>
+                    <div class="text-2xl font-black text-amber-700 mt-1 tabular-nums" id="kpiTotalDownloads">0</div>
                     <div class="text-[11px] text-amber-600 mt-1">Supports enregistrés</div>
                 </div>
 
-                <div class="bg-white p-4 rounded-2xl border border-emerald-200 bg-emerald-50/30 shadow-xs col-span-2 sm:col-span-1">
-                    <div class="text-xs font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 online-dot"></span> En Ligne Direct
+                <div class="kpi-card kpi-accent-emerald bg-emerald-50/40 p-4 col-span-2 sm:col-span-1">
+                    <div class="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-600 online-dot"></span> En ligne direct
                     </div>
-                    <div class="text-2xl font-black text-emerald-700 mt-1" id="kpiOnlineStudents">0</div>
-                    <div class="text-[11px] text-emerald-600 mt-1">Actuellement sur le site</div>
+                    <div class="text-2xl font-black text-[#0D7A5F] mt-1 tabular-nums" id="kpiOnlineStudents">0</div>
+                    <div class="text-[11px] text-emerald-700 mt-1">Actuellement sur le site</div>
                 </div>
 
             </div>
@@ -449,13 +506,13 @@
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 
                 <!-- Daily Study Minutes Line Chart -->
-                <div class="lg:col-span-2 bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+                <div class="lg:col-span-2 card-elevated p-5 rounded-3xl">
                     <div class="flex items-center justify-between mb-4">
                         <div>
                             <h3 class="font-bold text-slate-800 text-sm">Volume d'Étude des Élèves (Derniers 7 jours)</h3>
                             <p class="text-xs text-slate-500">Temps actif quotidien passé sur vos cours (en minutes)</p>
                         </div>
-                        <span class="text-xs font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">Activité réelle</span>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1D5FD1] border border-blue-200">Activité réelle</span>
                     </div>
                     <div class="h-64">
                         <canvas id="dailyActivityChart"></canvas>
@@ -463,7 +520,7 @@
                 </div>
 
                 <!-- Top Most Active Students Card -->
-                <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                <div class="card-elevated p-5 rounded-3xl flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
@@ -483,7 +540,7 @@
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 
                 <!-- Top Files Chart -->
-                <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+                <div class="card-elevated p-5 rounded-3xl">
                     <div class="mb-4">
                         <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
                             <span>📄</span> Fichiers les Plus Consultés
@@ -496,7 +553,7 @@
                 </div>
 
                 <!-- Live Activity Feed -->
-                <div class="lg:col-span-2 bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+                <div class="lg:col-span-2 card-elevated p-5 rounded-3xl">
                     <div class="flex items-center justify-between mb-4">
                         <div>
                             <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
@@ -670,9 +727,10 @@
     <!-- ========================================== -->
     <!-- GLOBAL FOOTER -->
     <!-- ========================================== -->
-    <footer class="mt-12 border-t border-slate-200 bg-white/70 backdrop-blur-md py-6">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-500">
-            <span>🎓 <b>Espace Lycée Ain Jaloula</b> • Plateforme personnelle de partage de cours</span>
+    <footer class="mt-12 border-t border-slate-200/80 bg-white/80 backdrop-blur-md py-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <span>🎓 <b class="text-[#0F2942]">Espace Lycée Ain Jaloula</b> · Plateforme pédagogique du Prof. Msalbi</span>
+            <span class="text-[11px] text-slate-400">🔒 Connexion chiffrée & accès protégé par classe</span>
         </div>
     </footer>
 
@@ -1125,7 +1183,7 @@
             <!-- Modal Header -->
             <div class="px-6 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
                 <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-2xl bg-blue-600 text-white flex items-center justify-center text-lg shadow-sm">
+                    <div class="w-9 h-9 rounded-2xl bg-[#0F2942] text-white flex items-center justify-center text-lg shadow-sm">
                         💬
                     </div>
                     <div>
@@ -1215,7 +1273,7 @@
                     </div>
 
                     <!-- Messages Scroll Container -->
-                    <div id="chatMessagesScroll" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 bg-slate-50/30">
+                    <div id="chatMessagesScroll" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 chat-bg-pattern">
                         <div id="chatEmptyPlaceholder" class="h-full flex flex-col items-center justify-center text-slate-400 text-center py-12">
                             <div class="text-4xl mb-3">💬</div>
                             <p class="text-sm font-semibold text-slate-600">Aucun message sélectionné</p>
@@ -1509,8 +1567,8 @@
 
     <!-- Scripts -->
     <script src="/static/js/tracker.js?v=20261111_0045"></script>
-    <script src="/static/js/dashboard.js?v=20261111_0045"></script>
-    <script src="/static/js/app.js?v=20261207"></script>
-    <script src="/static/js/quizzes.js?v=20261207"></script>
+    <script src="/static/js/dashboard.js?v=20261213"></script>
+    <script src="/static/js/app.js?v=20261213"></script>
+    <script src="/static/js/quizzes.js?v=20261213"></script>
 </body>
 </html>

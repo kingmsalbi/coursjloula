@@ -1,49 +1,134 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Noto+Sans+Arabic:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 :root {
-    --primary: #2563eb;
-    --primary-dark: #1d4ed8;
-    --secondary: #0f766e;
-    --accent: #f59e0b;
+    --ink-navy: #0F2942;
+    --ink-navy-hover: #173B5E;
+    --cobalt-primary: #1D5FD1;
+    --cobalt-hover: #1749A6;
+    --cedar-emerald: #0D7A5F;
+    --saffron-accent: #C97A10;
+    --surface-canvas: #F4F6FA;
+    --surface-card: #FFFFFF;
+    --border-hairline: #E2E8F0;
 }
 
 body {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Arabic', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--surface-canvas);
+    color: #1E293B;
 }
 
 h1, h2, h3, h4, .brand-font {
-    font-family: 'Outfit', sans-serif;
+    font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', 'Noto Sans Arabic', sans-serif;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Signature Mediterranean Academic top hairline */
+.site-top-bar {
+    height: 3px;
+    background: linear-gradient(90deg, var(--ink-navy) 0%, var(--cobalt-primary) 55%, var(--cedar-emerald) 100%);
+}
+
+/* Frosted glass sticky header */
+.glass-header {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+/* Mediterranean Academic Atelier hero surface with subtle geometric hairline motif */
+.hero-atelier {
+    background-color: var(--ink-navy);
+    background-image:
+        url("data:image/svg+xml,%3Csvg width='56' height='56' viewBox='0 0 56 56' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.055' stroke-width='1'%3E%3Cpath d='M28 4L52 28L28 52L4 28Z'/%3E%3Ccircle cx='28' cy='28' r='8'/%3E%3C/g%3E%3C/svg%3E"),
+        linear-gradient(135deg, #0F2942 0%, #163E68 52%, #18468B 100%);
+}
+
+/* Architectural auth canvas */
+.auth-canvas {
+    background-image:
+        radial-gradient(circle at 12% 18%, rgba(29, 95, 209, 0.06) 0%, transparent 45%),
+        radial-gradient(circle at 88% 82%, rgba(13, 122, 95, 0.05) 0%, transparent 45%);
+}
+
+/* Refined architectural card */
+.card-elevated {
+    background: var(--surface-card);
+    border: 1px solid var(--border-hairline);
+    box-shadow: 0 1px 2px rgba(15, 41, 66, 0.04), 0 6px 18px rgba(15, 41, 66, 0.04);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.card-elevated:hover {
+    border-color: #CBD5E1;
+    box-shadow: 0 2px 4px rgba(15, 41, 66, 0.05), 0 10px 26px rgba(15, 41, 66, 0.07);
+}
+
+/* KPI cards with top color rule */
+.kpi-card {
+    background: var(--surface-card);
+    border: 1px solid var(--border-hairline);
+    border-top-width: 3px;
+    border-radius: 1rem;
+    box-shadow: 0 1px 3px rgba(15, 41, 66, 0.04);
+    font-variant-numeric: tabular-nums;
+}
+
+.kpi-accent-navy { border-top-color: var(--ink-navy); }
+.kpi-accent-blue { border-top-color: var(--cobalt-primary); }
+.kpi-accent-indigo { border-top-color: #4F46E5; }
+.kpi-accent-amber { border-top-color: var(--saffron-accent); }
+.kpi-accent-emerald { border-top-color: var(--cedar-emerald); }
+
+/* Subtle dot pattern for chat message feed */
+.chat-bg-pattern {
+    background-color: #F8FAFC;
+    background-image: radial-gradient(rgba(15, 41, 66, 0.055) 1px, transparent 1px);
+    background-size: 18px 18px;
 }
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
 }
 ::-webkit-scrollbar-track {
-    background: #f1f5f9;
+    background: #F1F5F9;
 }
 ::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: #CBD5E1;
     border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+    background: #94A3B8;
+}
+
+/* Accessible keyboard focus */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid var(--cobalt-primary);
+    outline-offset: 2px;
 }
 
 /* Pulse animation for online indicator */
 @keyframes onlinePulse {
     0% {
         transform: scale(0.95);
-        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+        box-shadow: 0 0 0 0 rgba(13, 122, 95, 0.65);
     }
     70% {
         transform: scale(1);
-        box-shadow: 0 0 0 8px rgba(34, 197, 94, 0);
+        box-shadow: 0 0 0 7px rgba(13, 122, 95, 0);
     }
     100% {
         transform: scale(0.95);
-        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+        box-shadow: 0 0 0 0 rgba(13, 122, 95, 0);
     }
 }
 
@@ -58,7 +143,7 @@ h1, h2, h3, h4, .brand-font {
 }
 
 .gradient-header {
-    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #3b82f6 100%);
+    background: linear-gradient(135deg, #0F2942 0%, #1D5FD1 100%);
 }
 
 .gradient-card {
@@ -67,27 +152,57 @@ h1, h2, h3, h4, .brand-font {
 
 /* Badge colors for subjects */
 .badge-math {
-    background-color: #dbeafe;
-    color: #1e40af;
-    border: 1px solid #bfdbfe;
+    background-color: #DBEAFE;
+    color: #1E40AF;
+    border: 1px solid #BFDBFE;
 }
 
 .badge-info {
-    background-color: #ede9fe;
-    color: #6b21a8;
-    border: 1px solid #ddd6fe;
+    background-color: #EDE9FE;
+    color: #6B21A8;
+    border: 1px solid #DDD6FE;
 }
 
 .badge-phys {
-    background-color: #ccfbf1;
-    color: #0f766e;
-    border: 1px solid #99f6e4;
+    background-color: #CCFBF1;
+    color: #0F766E;
+    border: 1px solid #99F6E4;
+}
+
+.badge-anglais {
+    background-color: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #FDE68A;
+}
+
+.badge-arabe {
+    background-color: #D1FAE5;
+    color: #065F46;
+    border: 1px solid #A7F3D0;
+}
+
+.badge-francais {
+    background-color: #FFE4E6;
+    color: #9F1239;
+    border: 1px solid #FECDD3;
+}
+
+.badge-eco {
+    background-color: #FFEDD5;
+    color: #9A3412;
+    border: 1px solid #FED7AA;
+}
+
+.badge-sciences {
+    background-color: #CFFAFE;
+    color: #155E75;
+    border: 1px solid #A5F3FC;
 }
 
 .badge-default {
-    background-color: #f1f5f9;
+    background-color: #F1F5F9;
     color: #475569;
-    border: 1px solid #e2e8f0;
+    border: 1px solid #E2E8F0;
 }
 
 /* Bulletproof Responsive Navigation Rules */
@@ -100,5 +215,13 @@ h1, h2, h3, h4, .brand-font {
 @media (min-width: 768px) {
     .mobile-nav-only {
         display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
     }
 }

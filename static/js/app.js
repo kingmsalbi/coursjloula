@@ -944,9 +944,9 @@ class App {
                 'bg-white text-slate-600 hover:bg-slate-100 font-medium border border-slate-200';
 
             return `
-                <button onclick="app.filterBySubject('${sub}')" 
+                <button onclick="app.filterBySubject('${this.escapeJsAttr(sub)}')" 
                         class="px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${activeClass}">
-                    ${label}
+                    ${this.escapeHtml(label)}
                 </button>
             `;
         }).join('');
@@ -987,10 +987,17 @@ class App {
         }
 
         container.innerHTML = filtered.map(c => {
+            const subLower = (c.subject || '').toLowerCase();
             let badgeClass = 'badge-default';
-            if (c.subject.includes('Math')) badgeClass = 'badge-math';
-            else if (c.subject.includes('Info')) badgeClass = 'badge-info';
-            else if (c.subject.includes('Phys')) badgeClass = 'badge-phys';
+            let topBarClass = 'bg-slate-400';
+            if (subLower.includes('math')) { badgeClass = 'badge-math'; topBarClass = 'bg-blue-600'; }
+            else if (subLower.includes('info')) { badgeClass = 'badge-info'; topBarClass = 'bg-violet-600'; }
+            else if (subLower.includes('phys')) { badgeClass = 'badge-phys'; topBarClass = 'bg-teal-600'; }
+            else if (subLower.includes('angl')) { badgeClass = 'badge-anglais'; topBarClass = 'bg-amber-600'; }
+            else if (subLower.includes('arab')) { badgeClass = 'badge-arabe'; topBarClass = 'bg-emerald-600'; }
+            else if (subLower.includes('fran')) { badgeClass = 'badge-francais'; topBarClass = 'bg-rose-600'; }
+            else if (subLower.includes('eco') || subLower.includes('éco') || subLower.includes('gest')) { badgeClass = 'badge-eco'; topBarClass = 'bg-orange-600'; }
+            else if (subLower.includes('scien')) { badgeClass = 'badge-sciences'; topBarClass = 'bg-cyan-600'; }
 
             const curToken = this.token || localStorage.getItem('auth_token') || '';
             const authQuery = curToken ? `?auth_token=${encodeURIComponent(curToken)}` : '';
@@ -998,17 +1005,17 @@ class App {
                 const sizeKb = Math.round((f.file_size || 0) / 1024);
                 const ext = (f.file_name.split('.').pop() || 'DOC').toUpperCase();
                 return `
-                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 hover:border-blue-200 hover:bg-blue-50/40 transition-all">
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-blue-300 hover:bg-blue-50/40 transition-all">
                         <div class="flex items-center gap-2.5 min-w-0 pr-2">
-                            <span class="text-blue-600 text-lg">📄</span>
+                            <span class="text-blue-700 text-lg">📄</span>
                             <div class="truncate">
-                                <div class="text-xs font-semibold text-slate-800 truncate">${f.file_name}</div>
-                                <div class="text-[11px] text-slate-400">${sizeKb} Ko • ${ext}</div>
+                                <div class="text-xs font-semibold text-slate-800 truncate">${this.escapeHtml(f.file_name)}</div>
+                                <div class="text-[11px] text-slate-500">${sizeKb} Ko • ${this.escapeHtml(ext)}</div>
                             </div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <button onclick="app.openDocumentViewer(${f.id}, ${c.id}, '${f.file_name.replace(/'/g, "\\'")}')" 
-                                    class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs transition-all flex items-center gap-1">
+                            <button onclick="app.openDocumentViewer(${f.id}, ${c.id}, '${this.escapeJsAttr(f.file_name)}')" 
+                                    class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#0F2942] text-white hover:bg-[#173B5E] shadow-xs transition-all flex items-center gap-1">
                                 <span>👁️</span> Lire
                             </button>
                             <a href="/api/files/${f.id}/download${authQuery}" 
@@ -1024,26 +1031,27 @@ class App {
             `;
 
             return `
-                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col justify-between">
-                    <div class="p-5">
+                <div class="card-elevated rounded-2xl overflow-hidden flex flex-col justify-between">
+                    <div class="h-1 w-full ${topBarClass}"></div>
+                    <div class="p-5 flex-1">
                         <div class="flex items-center justify-between gap-2 mb-3">
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide ${badgeClass}">
-                                ${c.subject}
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide ${badgeClass}">
+                                ${this.escapeHtml(c.subject)}
                             </span>
                             <div class="flex items-center gap-1.5 flex-wrap justify-end">
                                 <span class="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md flex items-center gap-1">
                                     <span>${c.author_name && c.author_name.toLowerCase().includes('jamila') ? '👩‍🏫' : '👨‍🏫'}</span>
-                                    <span>${c.author_name || 'Professeur'}</span>
+                                    <span>${this.escapeHtml(c.author_name || 'Professeur')}</span>
                                 </span>
-                                <span class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-md">
-                                    ${c.classe}
+                                <span class="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-md">
+                                    ${this.escapeHtml(c.classe)}
                                 </span>
                             </div>
                         </div>
 
-                        ${c.chapter ? `<div class="text-xs font-bold text-blue-600 uppercase tracking-wider mb-1">${c.chapter}</div>` : ''}
-                        <h3 class="text-base font-bold text-slate-900 leading-snug mb-2">${c.title}</h3>
-                        <p class="text-xs text-slate-600 leading-relaxed line-clamp-3 mb-4">${c.description || ''}</p>
+                        ${c.chapter ? `<div class="text-xs font-bold text-[#1D5FD1] tracking-wide mb-1">${this.escapeHtml(c.chapter)}</div>` : ''}
+                        <h3 class="text-base font-bold text-slate-900 leading-snug mb-2">${this.escapeHtml(c.title)}</h3>
+                        <p class="text-xs text-slate-600 leading-relaxed line-clamp-3 mb-4">${this.escapeHtml(c.description || '')}</p>
 
                         ${c.content_html ? `
                             <div class="p-3 rounded-xl bg-slate-50/70 border border-slate-100 text-xs text-slate-700 mb-4 prose-sm max-h-32 overflow-y-auto">
@@ -1052,9 +1060,9 @@ class App {
                         ` : ''}
                     </div>
 
-                    <div class="p-4 bg-slate-50/50 border-t border-slate-100 space-y-2">
-                        <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                            <span>📎</span> Documents & Fiches du cours :
+                    <div class="p-4 bg-slate-50/70 border-t border-slate-100 space-y-2">
+                        <div class="text-[11px] font-bold text-slate-500 tracking-wide flex items-center gap-1">
+                            <span>📎</span> Documents & Fiches du cours
                         </div>
                         <div class="space-y-1.5">
                             ${filesList}
@@ -1124,7 +1132,7 @@ class App {
             const authorName = c.author_name || 'Prof. Msalbi';
             const icon = authorName.toLowerCase().includes('jamila') ? '👩‍🏫' : '👨‍🏫';
             const filesHtml = filesCount > 0 ? c.files.map(f => {
-                const safeName = (f.file_name || 'Document').replace(/'/g, "\\'");
+                const safeName = this.escapeJsAttr(f.file_name || 'Document');
                 return `
                     <div class="flex items-center gap-1.5 mb-1 last:mb-0">
                         <span class="text-xs text-slate-700 truncate max-w-[160px]" title="${this.escapeHtml(f.file_name)}">📄 ${this.escapeHtml(f.file_name)}</span>
@@ -1141,19 +1149,19 @@ class App {
             return `
                 <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100">
                     <td class="px-6 py-4">
-                        <div class="font-bold text-slate-800 text-sm">${c.title}</div>
-                        <div class="text-xs text-blue-600">${c.chapter || 'Sans chapitre'}</div>
+                        <div class="font-bold text-slate-800 text-sm">${this.escapeHtml(c.title)}</div>
+                        <div class="text-xs text-blue-600">${this.escapeHtml(c.chapter || 'Sans chapitre')}</div>
                     </td>
                     <td class="px-6 py-4">
                         <span class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700">
                             <span>${icon}</span>
-                            <span>${authorName}</span>
+                            <span>${this.escapeHtml(authorName)}</span>
                         </span>
                     </td>
                     <td class="px-6 py-4">
-                        <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 border border-blue-200">${c.subject}</span>
+                        <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 border border-blue-200">${this.escapeHtml(c.subject)}</span>
                     </td>
-                    <td class="px-6 py-4 text-xs font-medium text-slate-600">${c.classe}</td>
+                    <td class="px-6 py-4 text-xs font-medium text-slate-600">${this.escapeHtml(c.classe)}</td>
                     <td class="px-6 py-4">${filesHtml}</td>
                     <td class="px-6 py-4 text-right space-x-2">
                         ${canManage ? `
@@ -1628,7 +1636,8 @@ class App {
                     this.selectConversation('class_broadcast', c.target_class, c.name, "Messages de l'enseignant pour la classe", c.teacher_id);
                 } else if (data.direct_chats && data.direct_chats.length > 0) {
                     const d = data.direct_chats[0];
-                    this.selectConversation('direct', d.with_user_id, d.name, `Classe : ${d.classe}`);
+                    const subtitle = d.is_teacher ? (d.classe || 'Professeur') : `Classe : ${d.classe || 'Général'}`;
+                    this.selectConversation('direct', d.with_user_id, d.name, subtitle);
                 }
             }
         } catch (e) {
@@ -1655,15 +1664,15 @@ class App {
                     && this.activeConversation?.target_class === c.target_class
                     && (!c.teacher_id || this.activeConversation?.teacher_id === c.teacher_id);
                 htmlChannels += `
-                    <button onclick="app.selectConversation('class_broadcast', '${c.target_class}', '${c.name.replace(/'/g, "\\'")}', 'Diffusion collective de classe', ${c.teacher_id || 'null'})" 
+                    <button onclick="app.selectConversation('class_broadcast', '${this.escapeJsAttr(c.target_class)}', '${this.escapeJsAttr(c.name)}', 'Diffusion collective de classe', ${c.teacher_id || 'null'})" 
                             class="w-full text-left p-2.5 rounded-2xl transition-all flex items-center justify-between gap-2.5 ${isActive ? 'bg-blue-600 text-white shadow-sm' : 'hover:bg-slate-200/60 text-slate-800'}">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <div class="w-8 h-8 rounded-xl ${isActive ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-700'} flex items-center justify-center text-sm shrink-0 font-bold">
                                 📢
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="text-xs font-bold truncate">${c.name}</div>
-                                <div class="text-[11px] truncate ${isActive ? 'text-blue-100' : 'text-slate-500'}">${c.last_message || 'Aucun message'}</div>
+                                <div class="text-xs font-bold truncate">${this.escapeHtml(c.name)}</div>
+                                <div class="text-[11px] truncate ${isActive ? 'text-blue-100' : 'text-slate-500'}">${this.escapeHtml(c.last_message || 'Aucun message')}</div>
                             </div>
                         </div>
                         ${c.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black ${isActive ? 'bg-white text-blue-700' : 'bg-red-500 text-white'} shrink-0">${c.unread}</span>` : ''}
@@ -1680,8 +1689,9 @@ class App {
         } else {
             directChats.forEach(d => {
                 const isActive = this.activeConversation?.type === 'direct' && this.activeConversation?.with_user_id === d.with_user_id;
+                const subtitle = d.is_teacher ? (d.classe || 'Professeur') : `Classe : ${d.classe || 'Général'}`;
                 htmlDirect += `
-                    <button onclick="app.selectConversation('direct', ${d.with_user_id}, '${d.name.replace(/'/g, "\\'")}', 'Classe : ${d.classe || 'Général'}')" 
+                    <button onclick="app.selectConversation('direct', ${d.with_user_id}, '${this.escapeJsAttr(d.name)}', '${this.escapeJsAttr(subtitle)}')" 
                             class="w-full text-left p-2.5 rounded-2xl transition-all flex items-center justify-between gap-2.5 ${isActive ? 'bg-blue-600 text-white shadow-sm' : 'hover:bg-slate-200/60 text-slate-800'}">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <div class="w-8 h-8 rounded-xl ${isActive ? 'bg-white/20 text-white' : (d.is_teacher ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700')} flex items-center justify-center text-xs shrink-0 font-bold">
@@ -1689,10 +1699,10 @@ class App {
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div class="text-xs font-bold truncate flex items-center gap-1.5">
-                                    <span>${d.name}</span>
-                                    <span class="text-[9px] px-1.5 py-0.2 rounded-md ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'}">${d.badge}</span>
+                                    <span>${this.escapeHtml(d.name)}</span>
+                                    <span class="text-[9px] px-1.5 py-0.2 rounded-md ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'}">${this.escapeHtml(d.badge)}</span>
                                 </div>
-                                <div class="text-[11px] truncate ${isActive ? 'text-blue-100' : 'text-slate-500'}">${d.last_message || 'Démarrer discussion'}</div>
+                                <div class="text-[11px] truncate ${isActive ? 'text-blue-100' : 'text-slate-500'}">${this.escapeHtml(d.last_message || 'Démarrer discussion')}</div>
                             </div>
                         </div>
                         ${d.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black ${isActive ? 'bg-white text-blue-700' : 'bg-red-500 text-white'} shrink-0">${d.unread}</span>` : ''}
@@ -1871,7 +1881,7 @@ class App {
     isImageFile(filename) {
         if (!filename) return false;
         const ext = (filename.split('.').pop() || '').toLowerCase();
-        return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext);
+        return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext);
     }
 
     isAudioFile(filename, mimeType) {
@@ -2001,7 +2011,7 @@ class App {
         const isAudio = this.isAudioFile(m.file_name, m.mime_type);
         const icon = this.getFileIcon(m.file_name);
         const sizeFormatted = this.formatFileSize(m.file_size);
-        const safeRawName = (m.file_name || '').replace(/'/g, "\\'");
+        const safeRawName = this.escapeJsAttr(m.file_name || '');
 
         if (isAudio) {
             const rawAmp = authParam ? `&${authParam.slice(1)}` : '';
@@ -2114,7 +2124,7 @@ class App {
             let html = '';
             messages.forEach(m => {
                 const isMine = m.is_mine;
-                const canDelete = m.can_delete || m.is_mine || this.currentUser?.is_admin || this.currentUser?.role === 'teacher';
+                const canDelete = m.can_delete !== undefined ? Boolean(m.can_delete) : (m.is_mine || this.currentUser?.is_admin);
                 const timeStr = m.created_at ? m.created_at.replace('T', ' ').slice(11, 16) : '';
                 const attachmentHtml = this.renderMessageAttachmentHtml(m, isMine, authParam);
                 const hasContent = m.content && m.content.trim().length > 0;
@@ -2316,16 +2326,17 @@ class App {
         let html = '';
         contacts.forEach(c => {
             const isTeacher = c.role === 'teacher';
+            const classeLabel = c.classe || (isTeacher ? 'Professeur' : 'Général');
             html += `
-                <button onclick="app.startChatWithContact(${c.id}, '${c.full_name.replace(/'/g, "\\'")}', '${c.classe || 'Général'}')" 
+                <button onclick="app.startChatWithContact(${c.id}, '${this.escapeJsAttr(c.full_name)}', '${this.escapeJsAttr(classeLabel)}', ${isTeacher})" 
                         class="w-full text-left p-2.5 rounded-xl hover:bg-slate-100 flex items-center justify-between gap-3 transition-colors">
                     <div class="flex items-center gap-2.5 min-w-0">
                         <div class="w-8 h-8 rounded-xl ${isTeacher ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'} font-bold flex items-center justify-center text-xs shrink-0">
                             ${isTeacher ? '👨‍🏫' : '👤'}
                         </div>
                         <div class="min-w-0 flex-1">
-                            <div class="text-xs font-bold text-slate-800 truncate">${c.full_name}</div>
-                            <div class="text-[11px] text-slate-500">${isTeacher ? 'Professeur' : 'Classe : ' + (c.classe || 'Général')}</div>
+                            <div class="text-xs font-bold text-slate-800 truncate">${this.escapeHtml(c.full_name)}</div>
+                            <div class="text-[11px] text-slate-500">${isTeacher ? this.escapeHtml(classeLabel) : 'Classe : ' + this.escapeHtml(classeLabel)}</div>
                         </div>
                     </div>
                     <span class="text-xs text-blue-600 font-bold shrink-0">Discuter ➔</span>
@@ -2339,9 +2350,10 @@ class App {
         this.renderContactsPickerList(q);
     }
 
-    startChatWithContact(userId, userName, userClasse) {
+    startChatWithContact(userId, userName, userClasse, isTeacher = false) {
         this.closeNewChatPickerModal();
-        this.selectConversation('direct', userId, userName, `Classe : ${userClasse}`);
+        const subtitle = isTeacher ? (userClasse || 'Professeur') : `Classe : ${userClasse || 'Général'}`;
+        this.selectConversation('direct', userId, userName, subtitle);
     }
 
     openBroadcastModal() {
@@ -2365,12 +2377,12 @@ class App {
         if (!modal || !list) return;
 
         list.innerHTML = channels.map(c => `
-            <button type="button" onclick="app.selectBroadcastClass('${c.target_class}', '${c.name.replace(/'/g, "\\'")}', ${c.teacher_id || 'null'})" class="w-full text-left p-3.5 rounded-2xl border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 transition-all flex items-center justify-between group">
+            <button type="button" onclick="app.selectBroadcastClass('${this.escapeJsAttr(c.target_class)}', '${this.escapeJsAttr(c.name)}', ${c.teacher_id || 'null'})" class="w-full text-left p-3.5 rounded-2xl border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 transition-all flex items-center justify-between group">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">📢</div>
                     <div>
-                        <div class="text-xs font-bold text-slate-800 group-hover:text-indigo-800">${c.name}</div>
-                        <div class="text-[10px] text-slate-400">Diffusion pour toute la classe ${c.target_class}</div>
+                        <div class="text-xs font-bold text-slate-800 group-hover:text-indigo-800">${this.escapeHtml(c.name)}</div>
+                        <div class="text-[10px] text-slate-400">Diffusion pour toute la classe ${this.escapeHtml(c.target_class)}</div>
                     </div>
                 </div>
                 <span class="text-xs text-indigo-600 font-bold">Choisir ➔</span>
@@ -2455,11 +2467,11 @@ class App {
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
-                                <button type="button" onclick="app.promptResetTeacherPassword(${t.id}, '${t.full_name.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center gap-1" title="Modifier le mot de passe">
+                                <button type="button" onclick="app.promptResetTeacherPassword(${t.id}, '${this.escapeJsAttr(t.full_name)}')" class="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center gap-1" title="Modifier le mot de passe">
                                     <span>🔑</span> Mot de passe
                                 </button>
                                 ${!isAdmin ? `
-                                    <button type="button" onclick="app.deleteTeacher(${t.id}, '${t.full_name.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs transition-all flex items-center gap-1" title="Supprimer cet enseignant">
+                                    <button type="button" onclick="app.deleteTeacher(${t.id}, '${this.escapeJsAttr(t.full_name)}')" class="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs transition-all flex items-center gap-1" title="Supprimer cet enseignant">
                                         <span>🗑️</span> Supprimer
                                     </button>
                                     <button onclick="app.saveTeacherAssignments(${t.id})" id="btnSaveTeacher_${t.id}" class="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5">
@@ -2647,6 +2659,29 @@ class App {
                 saveBtn.innerHTML = '<span>💾</span> Enregistrer';
             }
         }
+    }
+
+    toggleLoginPasswordVisibility() {
+        const input = document.getElementById('loginPassword');
+        const btn = document.getElementById('toggleLoginPwdBtn');
+        if (!input) return;
+        const isPwd = input.type === 'password';
+        input.type = isPwd ? 'text' : 'password';
+        if (btn) {
+            btn.textContent = isPwd ? '🙈' : '👁️';
+            btn.title = isPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe';
+        }
+    }
+
+    escapeJsAttr(str) {
+        return String(str || '')
+            .replace(/\\/g, '\\\\')
+            .replace(/'/g, "\\'")
+            .replace(/"/g, '&quot;')
+            .replace(/\r/g, '\\r')
+            .replace(/\n/g, '\\n')
+            .replace(/</g, '\\x3c')
+            .replace(/>/g, '\\x3e');
     }
 
     escapeHtml(str) {
