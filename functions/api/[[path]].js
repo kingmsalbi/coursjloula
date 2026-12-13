@@ -14,7 +14,8 @@ export async function onRequest(context) {
             { id: 7, name: "2 science", level: "2ème Année" },
             { id: 8, name: "3eco", level: "3ème Année" },
             { id: 9, name: "4 science", level: "4ème Année" },
-            { id: 10, name: "4eco", level: "4ème Année" }
+            { id: 10, name: "4eco", level: "4ème Année" },
+            { id: 11, name: "3 science", level: "3ème Année" }
         ];
         return new Response(JSON.stringify({ classes }), {
             headers: {
@@ -33,8 +34,8 @@ export async function onRequest(context) {
 
     if (url.pathname === '/api/public/teachers') {
         const teachers = [
-            { id: 1, username: "msalbi", full_name: "Professeur Msalbi", email: "msalbi.prof@education.tn", role: "teacher" },
-            { id: 88, username: "jamila.rahmeni", full_name: "Jamila Rahmeni", email: "jamila.rahmeni@education.tn", role: "teacher" }
+            { id: 1, username: "msalbi", full_name: "Professeur Msalbi", role: "teacher" },
+            { id: 88, username: "jamila.rahmeni", full_name: "Jamila Rahmeni", role: "teacher" }
         ];
         return new Response(JSON.stringify({ teachers }), {
             headers: {
