@@ -451,8 +451,8 @@ class App {
         if (viewName === 'auth') {
             if (userMenu) userMenu.classList.add('hidden');
             if (navTeacher) {
-                navTeacher.style.setProperty('display', 'none', 'important');
                 navTeacher.classList.add('hidden');
+                navTeacher.classList.remove('flex');
             }
             if (mobTeacher) mobTeacher.classList.add('hidden');
             if (mobStudent) mobStudent.classList.add('hidden');
@@ -469,10 +469,10 @@ class App {
             const isTeacher = this.currentUser?.role === 'teacher';
 
             if (isTeacher) {
-                // TEACHER: Show teacher navigation bar
+                // TEACHER: Show teacher navigation bar on desktop (>= 1024px via .desktop-nav-only)
                 if (navTeacher) {
-                    navTeacher.style.setProperty('display', 'flex', 'important');
                     navTeacher.classList.remove('hidden');
+                    navTeacher.classList.add('flex');
                 }
                 if (mobTeacher) mobTeacher.classList.remove('hidden');
                 if (mobStudent) mobStudent.classList.add('hidden');
@@ -502,8 +502,8 @@ class App {
                 // STUDENT: L'élève n'a QUE les cours et les messages!
                 // Cacher TOUS les liens, boutons et suivis enseignants
                 if (navTeacher) {
-                    navTeacher.style.setProperty('display', 'none', 'important');
                     navTeacher.classList.add('hidden');
+                    navTeacher.classList.remove('flex');
                 }
                 if (mobTeacher) mobTeacher.classList.add('hidden');
                 if (mobStudent) mobStudent.classList.remove('hidden');
@@ -528,12 +528,12 @@ class App {
 
         const resetBtn = (btn) => {
             if (!btn) return;
-            btn.classList.remove('bg-blue-700', 'text-white', 'shadow-xs');
+            btn.classList.remove('bg-[#0F2942]', 'bg-blue-700', 'text-white', 'shadow-xs');
             btn.classList.add('text-slate-600', 'hover:text-slate-900');
         };
         const activateBtn = (btn) => {
             if (!btn) return;
-            btn.classList.add('bg-blue-700', 'text-white', 'shadow-xs');
+            btn.classList.add('bg-[#0F2942]', 'text-white', 'shadow-xs');
             btn.classList.remove('text-slate-600', 'hover:text-slate-900');
         };
 
@@ -1550,9 +1550,11 @@ class App {
         if (modal) modal.classList.remove('hidden');
         document.body.classList.add('overflow-hidden');
 
-        // Réinitialise la vue sur mobile pour afficher d'abord la liste
+        // Réinitialise la vue sur mobile pour afficher d'abord la liste et l'en-tête
+        const modalHeader = document.getElementById('messagingModalHeader');
         const sidebar = document.getElementById('chatSidebarContainer');
         const chatArea = document.getElementById('chatAreaContainer');
+        if (modalHeader) modalHeader.classList.remove('hidden');
         if (window.innerWidth < 768) {
             if (sidebar) {
                 sidebar.classList.remove('hidden');
@@ -1718,8 +1720,10 @@ class App {
     }
 
     backToConversationsList() {
+        const modalHeader = document.getElementById('messagingModalHeader');
         const sidebar = document.getElementById('chatSidebarContainer');
         const chatArea = document.getElementById('chatAreaContainer');
+        if (modalHeader) modalHeader.classList.remove('hidden');
         if (sidebar) {
             sidebar.classList.remove('hidden');
             sidebar.classList.add('flex');
@@ -1741,6 +1745,7 @@ class App {
         }
 
         // Bascule responsive pour mobile
+        const modalHeader = document.getElementById('messagingModalHeader');
         const sidebar = document.getElementById('chatSidebarContainer');
         const chatArea = document.getElementById('chatAreaContainer');
 
@@ -1748,9 +1753,16 @@ class App {
             chatArea.classList.remove('hidden');
             chatArea.classList.add('flex');
         }
-        if (sidebar && window.innerWidth < 768) {
-            sidebar.classList.add('hidden');
-            sidebar.classList.remove('flex');
+        if (window.innerWidth < 768) {
+            if (sidebar) {
+                sidebar.classList.add('hidden');
+                sidebar.classList.remove('flex');
+            }
+            if (modalHeader) {
+                modalHeader.classList.add('hidden');
+            }
+        } else if (modalHeader) {
+            modalHeader.classList.remove('hidden');
         }
 
         // Met à jour l'en-tête de la zone de chat
@@ -1936,7 +1948,7 @@ class App {
                 const fileName = `vocal_${Date.now()}.${ext}`;
                 const voiceFile = new File([blob], fileName, { type: mime.split(';')[0] });
 
-                this.selectedChatFile = voiceFile;
+                this.chatAttachment = voiceFile;
                 await this.handleSendMessage();
             };
 
@@ -2242,7 +2254,7 @@ class App {
 
         if (sendBtn) {
             sendBtn.disabled = true;
-            sendBtn.innerHTML = `<span>Envoi...</span> <span class="animate-spin">⏳</span>`;
+            sendBtn.innerHTML = `<span class="hidden sm:inline">Envoi...</span> <span class="animate-spin">⏳</span>`;
         }
 
         try {
@@ -2264,7 +2276,7 @@ class App {
         } finally {
             if (sendBtn) {
                 sendBtn.disabled = false;
-                sendBtn.innerHTML = `<span>Envoyer</span> <span>➤</span>`;
+                sendBtn.innerHTML = `<span class="hidden sm:inline">Envoyer</span> <span>➤</span>`;
             }
             input?.focus();
         }

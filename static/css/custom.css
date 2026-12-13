@@ -206,15 +206,33 @@ textarea:focus-visible {
 }
 
 /* Bulletproof Responsive Navigation Rules */
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
     .desktop-nav-only {
         display: none !important;
     }
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
     .mobile-nav-only {
         display: none !important;
+    }
+}
+
+/* Mobile-first Messaging & Safe-Area Helpers */
+.chat-composer-safe {
+    padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+}
+
+#chatMessagesScroll,
+#chatSidebarContainer > div {
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+    .chat-fullscreen-mobile {
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh !important;
     }
 }
 
