@@ -1665,15 +1665,19 @@ class App {
                 const isActive = this.activeConversation?.type === 'class_broadcast' 
                     && this.activeConversation?.target_class === c.target_class
                     && (!c.teacher_id || this.activeConversation?.teacher_id === c.teacher_id);
+                const lastTimeStr = c.last_time ? this.formatConversationTime(c.last_time) : '';
                 htmlChannels += `
                     <button onclick="app.selectConversation('class_broadcast', '${this.escapeJsAttr(c.target_class)}', '${this.escapeJsAttr(c.name)}', 'Diffusion collective de classe', ${c.teacher_id || 'null'})" 
                             class="w-full text-left p-2.5 rounded-2xl transition-all flex items-center justify-between gap-2.5 ${isActive ? 'bg-blue-600 text-white shadow-sm' : 'hover:bg-slate-200/60 text-slate-800'}">
-                        <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
                             <div class="w-8 h-8 rounded-xl ${isActive ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-700'} flex items-center justify-center text-sm shrink-0 font-bold">
                                 📢
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="text-xs font-bold truncate">${this.escapeHtml(c.name)}</div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="text-xs font-bold truncate">${this.escapeHtml(c.name)}</div>
+                                    ${lastTimeStr ? `<span class="text-[10px] shrink-0 ${isActive ? 'text-blue-100' : 'text-slate-400'}">${this.escapeHtml(lastTimeStr)}</span>` : ''}
+                                </div>
                                 <div class="text-[11px] truncate ${isActive ? 'text-blue-100' : 'text-slate-500'}">${this.escapeHtml(c.last_message || 'Aucun message')}</div>
                             </div>
                         </div>
@@ -1692,17 +1696,21 @@ class App {
             directChats.forEach(d => {
                 const isActive = this.activeConversation?.type === 'direct' && this.activeConversation?.with_user_id === d.with_user_id;
                 const subtitle = d.is_teacher ? (d.classe || 'Professeur') : `Classe : ${d.classe || 'Général'}`;
+                const lastTimeStr = d.last_time ? this.formatConversationTime(d.last_time) : '';
                 htmlDirect += `
                     <button onclick="app.selectConversation('direct', ${d.with_user_id}, '${this.escapeJsAttr(d.name)}', '${this.escapeJsAttr(subtitle)}')" 
                             class="w-full text-left p-2.5 rounded-2xl transition-all flex items-center justify-between gap-2.5 ${isActive ? 'bg-blue-600 text-white shadow-sm' : 'hover:bg-slate-200/60 text-slate-800'}">
-                        <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
                             <div class="w-8 h-8 rounded-xl ${isActive ? 'bg-white/20 text-white' : (d.is_teacher ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700')} flex items-center justify-center text-xs shrink-0 font-bold">
                                 ${d.is_teacher ? '👨‍🏫' : '👤'}
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="text-xs font-bold truncate flex items-center gap-1.5">
-                                    <span>${this.escapeHtml(d.name)}</span>
-                                    <span class="text-[9px] px-1.5 py-0.2 rounded-md ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'}">${this.escapeHtml(d.badge)}</span>
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="text-xs font-bold truncate flex items-center gap-1.5 min-w-0">
+                                        <span class="truncate">${this.escapeHtml(d.name)}</span>
+                                        <span class="text-[9px] px-1.5 py-0.2 rounded-md shrink-0 ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'}">${this.escapeHtml(d.badge)}</span>
+                                    </div>
+                                    ${lastTimeStr ? `<span class="text-[10px] shrink-0 ${isActive ? 'text-blue-100' : 'text-slate-400'}">${this.escapeHtml(lastTimeStr)}</span>` : ''}
                                 </div>
                                 <div class="text-[11px] truncate ${isActive ? 'text-blue-100' : 'text-slate-500'}">${this.escapeHtml(d.last_message || 'Démarrer discussion')}</div>
                             </div>
@@ -2134,10 +2142,20 @@ class App {
             const authParam = token ? `?auth_token=${encodeURIComponent(token)}` : '';
 
             let html = '';
+            let lastDayKey = null;
             messages.forEach(m => {
                 const isMine = m.is_mine;
                 const canDelete = m.can_delete !== undefined ? Boolean(m.can_delete) : (m.is_mine || this.currentUser?.is_admin);
-                const timeStr = m.created_at ? m.created_at.replace('T', ' ').slice(11, 16) : '';
+                const dayInfo = this.formatMessageDayLabel(m.created_at);
+                if (dayInfo && dayInfo.dayKey !== lastDayKey) {
+                    lastDayKey = dayInfo.dayKey;
+                    html += `
+                        <div class="flex justify-center my-3">
+                            <span class="px-3 py-1 rounded-full bg-white/90 border border-slate-200 text-[11px] font-bold text-slate-500 shadow-xs">${this.escapeHtml(dayInfo.dayLabel)}</span>
+                        </div>
+                    `;
+                }
+                const timeStr = this.formatMessageDateTime(m.created_at);
                 const attachmentHtml = this.renderMessageAttachmentHtml(m, isMine, authParam);
                 const hasContent = m.content && m.content.trim().length > 0;
 
@@ -2683,6 +2701,58 @@ class App {
             btn.textContent = isPwd ? '🙈' : '👁️';
             btn.title = isPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe';
         }
+    }
+
+    parseServerDate(dateStr) {
+        if (!dateStr) return null;
+        const s = String(dateStr).trim();
+        const iso = (s.includes('Z') || s.includes('+')) ? s : (s.replace(' ', 'T') + 'Z');
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    formatMessageDateTime(dateStr) {
+        if (!dateStr) return '';
+        const d = this.parseServerDate(dateStr);
+        if (!d) return String(dateStr).replace('T', ' ').slice(0, 16);
+        const datePart = d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        const timePart = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        return `${datePart} · ${timePart}`;
+    }
+
+    formatMessageDayLabel(dateStr) {
+        const d = this.parseServerDate(dateStr);
+        if (!d) return null;
+        const localKey = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const dayKey = localKey(d);
+        const now = new Date();
+        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        let dayLabel;
+        if (dayKey === localKey(now)) {
+            dayLabel = "Aujourd'hui";
+        } else if (dayKey === localKey(yesterday)) {
+            dayLabel = 'Hier';
+        } else {
+            dayLabel = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        }
+        return { dayKey, dayLabel };
+    }
+
+    formatConversationTime(dateStr) {
+        if (!dateStr) return '';
+        const d = this.parseServerDate(dateStr);
+        if (!d) return '';
+        const localKey = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const dayKey = localKey(d);
+        const now = new Date();
+        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        if (dayKey === localKey(now)) {
+            return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        }
+        if (dayKey === localKey(yesterday)) {
+            return 'Hier';
+        }
+        return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' });
     }
 
     escapeJsAttr(str) {
